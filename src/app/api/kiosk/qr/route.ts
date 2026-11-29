@@ -89,12 +89,20 @@ export async function POST(request: Request) {
     }
 
     const supabaseAdmin = getSupabaseAdmin();
+    const { data: athleteProfile } = await supabaseAdmin
+      .from("users")
+      .select("branch")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    const resolvedBranch = athleteProfile?.branch || branch;
+
     const { data: existing } = await supabaseAdmin
       .from("attendance")
       .select("id")
       .eq("athlete_id", user.id)
       .eq("date", todayKst)
-      .eq("branch", branch)
+      .eq("branch", resolvedBranch)
       .maybeSingle();
 
     if (existing) {
@@ -106,7 +114,7 @@ export async function POST(request: Request) {
 
     const { error } = await supabaseAdmin.from("attendance").insert({
       athlete_id: user.id,
-      branch,
+      branch: resolvedBranch,
       date: todayKst,
       check_in_at: new Date().toISOString(),
     });

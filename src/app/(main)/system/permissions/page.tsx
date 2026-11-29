@@ -174,6 +174,10 @@ const defaultPermissions: MenuPermission[] = [
 
     // 시스템 관리
     {
+        menuKey: "coach-athletes", label: "담임 선수 관리", section: "시스템 관리",
+        permissions: { headquarter: { read: true, write: true }, office: { read: true, write: true }, admin: { read: true, write: true }, coach: { read: true, write: true }, athlete: { read: false, write: false }, parent: { read: false, write: false } }
+    },
+    {
         menuKey: "attendance-kiosk", label: "출석체크 번호 입력", section: "시스템 관리",
         permissions: { headquarter: { read: true, write: true }, office: { read: true, write: true }, admin: { read: true, write: true }, coach: { read: true, write: true }, athlete: { read: true, write: true }, parent: { read: true, write: false } }
     },

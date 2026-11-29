@@ -44,13 +44,22 @@ export async function checkInAthlete(athleteId: string, branch: string) {
     const date = getKstDateStr();
     const now = new Date().toISOString();
 
+    // Prefer athlete's DB branch over passed UI branch
+    const { data: athleteProfile } = await supabase
+        .from("users")
+        .select("branch")
+        .eq("id", athleteId)
+        .maybeSingle();
+
+    const resolvedBranch = athleteProfile?.branch || branch;
+
     // Check if already checked in today at this branch
     const { data: existing } = await supabase
         .from("attendance")
         .select("id")
         .eq("athlete_id", athleteId)
         .eq("date", date)
-        .eq("branch", branch)
+        .eq("branch", resolvedBranch)
         .maybeSingle();
 
     if (existing) {
@@ -61,7 +70,7 @@ export async function checkInAthlete(athleteId: string, branch: string) {
         .from("attendance")
         .insert({
             athlete_id: athleteId,
-            branch,
+            branch: resolvedBranch,
             date,
             check_in_at: now
         });

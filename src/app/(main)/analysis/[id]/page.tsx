@@ -174,6 +174,13 @@ export default function AnalysisDetailPage() {
                     rawContent = rawContent.substring(0, memoIndex).trim();
                 }
 
+                let trainerContent = "";
+                const trainerIndex = rawContent.indexOf("[분석 내용 - 트레이너]");
+                if (trainerIndex !== -1) {
+                    trainerContent = rawContent.substring(trainerIndex + "[분석 내용 - 트레이너]".length).trim();
+                    rawContent = rawContent.substring(0, trainerIndex).trim();
+                }
+
                 let coachContent = "";
                 const coachIndex = rawContent.indexOf("[분석 내용 - 코치]");
                 if (coachIndex !== -1) {
@@ -220,6 +227,7 @@ export default function AnalysisDetailPage() {
                     goalContent: goalContent,
                     content: beforeContent,
                     coachContent: coachContent,
+                    trainerContent: trainerContent,
                     memoContent: memoContent,
                     afterContent: afterContent,
                     selectedImages: templates.map(t => ({ url: t.imageUrl, title: t.title })),
@@ -676,6 +684,25 @@ export default function AnalysisDetailPage() {
                         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-sm">
                             <BodyText className="whitespace-pre-line">
                                 {lesson.coachContent}
+                            </BodyText>
+                        </section>
+                    </div>
+                )}
+
+                {/* ── 5-2. 분석 내용 - 트레이너 (선수 및 학부모 비공개) ── */}
+                {lesson.trainerContent && currentUser?.role && currentUser.role !== "athlete" && currentUser.role !== "parent" && (
+                    <div className="space-y-4 pt-4">
+                        <div className="flex items-center justify-between px-1">
+                            <SectionTitle>
+                                <FileText size={20} className="text-emerald-500" /> 분석 내용 - 트레이너
+                            </SectionTitle>
+                            <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 font-medium">
+                                코치·관리자 공유 (비공개)
+                            </span>
+                        </div>
+                        <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-sm">
+                            <BodyText className="whitespace-pre-line">
+                                {lesson.trainerContent}
                             </BodyText>
                         </section>
                     </div>

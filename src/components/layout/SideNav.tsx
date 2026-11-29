@@ -27,7 +27,8 @@ import {
     MessageSquare,
     Trophy,
     Medal,
-    LineChart
+    LineChart,
+    UserCheck
 } from "lucide-react";
 
 // Menu configuration based on user request
@@ -126,6 +127,7 @@ const menuItems = [
         title: "시스템 관리",
         icon: Server,
         subItems: [
+            { key: "coach-athletes", title: "담임 선수 관리", href: "/coach-athletes" },
             { key: "attendance-kiosk", title: "출석체크 번호 입력", href: "/operations/attendance/kiosk" },
             { key: "branches", title: "지점 관리", href: "/system/branches" },
             { key: "athletes", title: "선수 관리", href: "/system/athletes" },
@@ -403,12 +405,12 @@ export function SideNav() {
                         <Home size={18} />
                         <span className="text-[9px] font-bold mt-0.5 leading-none">Home</span>
                     </Link>
-                    <Link href="/lessons" className={cn(
+                    <Link href="/analysis" className={cn(
                         "flex flex-col items-center justify-center min-w-[40px] py-1 rounded-lg transition-all",
-                        pathname.startsWith("/lessons") ? "text-brand-navy dark:text-brand-navy-light" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                        pathname.startsWith("/analysis") ? "text-brand-navy dark:text-brand-navy-light" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
                     )}>
-                        <BookOpen size={18} />
-                        <span className="text-[9px] font-bold mt-0.5 leading-none">Lesson</span>
+                        <LineChart size={18} />
+                        <span className="text-[9px] font-bold mt-0.5 leading-none">Analysis</span>
                     </Link>
                     <Link href="/training" className={cn(
                         "flex flex-col items-center justify-center min-w-[40px] py-1 rounded-lg transition-all",

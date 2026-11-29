@@ -17,6 +17,10 @@ import {
     Filter
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+    fetchEffectiveMonthlyAssignments,
+    ensureMonthMaterialized,
+} from "@/lib/assignment-sync";
 import { format, addMonths, getDate, startOfMonth, lastDayOfMonth } from "date-fns";
 import { ko } from "date-fns/locale";
 
@@ -87,6 +91,7 @@ export default function AssignedAthletesPage() {
                         .from('users')
                         .select('id, name, role, branch')
                         .eq('role', 'athlete')
+                        .eq('status', '등록')
                         .order('name');
                     setAthletes(athletesData || []);
                 }
@@ -105,16 +110,8 @@ export default function AssignedAthletesPage() {
     }, [selectedMonth]);
 
     const fetchAssignments = async (month: string) => {
-        const { data, error } = await supabase
-            .from('monthly_assignments')
-            .select(`
-                *,
-                coach:coach_id (id, name, branch),
-                athlete:athlete_id (id, name, branch)
-            `)
-            .eq('month', month);
-        
-        if (data) setAssignments(data as any);
+        const { rows } = await fetchEffectiveMonthlyAssignments(supabase, month, true);
+        setAssignments(rows as any);
     };
 
     const handleSelectCoach = async (coachId: string) => {
@@ -184,6 +181,9 @@ export default function AssignedAthletesPage() {
         if (!user || (user.role !== 'admin' && user.role !== 'head_coach' && user.role !== 'office' && user.role !== 'headquarter')) return;
         
         try {
+            // Materialize carried-over assignments before modifying this month
+            await ensureMonthMaterialized(supabase, selectedMonth);
+
             if (!coachId) {
                 // If unassigned, delete the record
                 const { error } = await supabase

@@ -72,7 +72,7 @@ export function LessonTable({ lessons, totalCount, viewMode = "list", userRole, 
 
                             {viewMode === "content" ? (
                                 <div className="flex gap-2 mt-3 items-start relative">
-                                    <span className="flex-1 text-[12px] font-medium text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-snug pr-8 text-left">
+                                    <span className="flex-1 text-[12px] font-medium text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-snug pr-8 pl-[40px] text-left">
                                         {lesson.comment || "내용 없음"}
                                     </span>
                                     <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 shrink-0 mr-2 mt-auto">
@@ -81,7 +81,7 @@ export function LessonTable({ lessons, totalCount, viewMode = "list", userRole, 
                                 </div>
                             ) : (
                                 <div className="flex items-end justify-between mt-3 relative">
-                                    <span className="text-[11px] font-bold text-zinc-400 shrink-0 mb-0.5">
+                                    <span className="text-[11px] font-bold text-zinc-400 shrink-0 mb-0.5 pl-[40px]">
                                         {lesson.date.slice(5).replace("-", ".")} <span className="opacity-40 font-normal mx-0.5">|</span> {lesson.coachName}
                                     </span>
                                     <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate mr-2">

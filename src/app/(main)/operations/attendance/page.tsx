@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { cn, getKstDateStr } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
+import { fetchEffectiveMonthlyAssignments } from "@/lib/assignment-sync";
 import {
   fetchAttendance,
   checkInAthlete,
@@ -130,9 +131,9 @@ export default function AttendancePage() {
           }
         } else {
           // Coach or admin/office/headquarter
-          const [{ data: assignmentsData }, { data: coachesData }, { data: athletesData }] =
+          const [{ rows: assignmentsData }, { data: coachesData }, { data: athletesData }] =
             await Promise.all([
-              supabase.from("coach_athlete_assignments").select("coach_id, athlete_id"),
+              fetchEffectiveMonthlyAssignments(supabase, getKstDateStr().slice(0, 7)),
               supabase
                 .from("users")
                 .select("id, name, branch")
@@ -237,10 +238,10 @@ export default function AttendancePage() {
 
   async function handleCheckIn(athleteId: string, athleteName: string, athleteBranch?: string) {
     const branchToUse =
-      branchFilter !== "all"
-        ? branchFilter
-        : athleteBranch && BRANCHES.includes(athleteBranch)
+      athleteBranch && BRANCHES.includes(athleteBranch)
         ? athleteBranch
+        : branchFilter !== "all"
+        ? branchFilter
         : "조이마루점";
 
     if (!confirm(`${athleteName} 선수를 ${branchToUse} 출석 처리 하시겠습니까?`)) return;

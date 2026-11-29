@@ -62,6 +62,7 @@ export default function EditAnalysisPage() {
     const [goalContent, setGoalContent] = useState("");
     const [lessonContent, setLessonContent] = useState("");
     const [coachContent, setCoachContent] = useState("");
+    const [trainerContent, setTrainerContent] = useState("");
     const [memoContent, setMemoContent] = useState("");
     const [existingMemo, setExistingMemo] = useState("");
     const [coachId, setCoachId] = useState<string | null>(null);
@@ -72,9 +73,11 @@ export default function EditAnalysisPage() {
     const [goalAiLoadingMode, setGoalAiLoadingMode] = useState<"summarize" | "expand" | null>(null);
     const [aiLoadingMode, setAiLoadingMode] = useState<"summarize" | "expand" | null>(null);
     const [coachAiLoadingMode, setCoachAiLoadingMode] = useState<"summarize" | "expand" | null>(null);
+    const [trainerAiLoadingMode, setTrainerAiLoadingMode] = useState<"summarize" | "expand" | null>(null);
     const [prevGoalContent, setPrevGoalContent] = useState<string | null>(null);
     const [prevLessonContent, setPrevLessonContent] = useState<string | null>(null);
     const [prevCoachContent, setPrevCoachContent] = useState<string | null>(null);
+    const [prevTrainerContent, setPrevTrainerContent] = useState<string | null>(null);
 
     // Templates (Swing Errors)
     const [dbTemplates, setDbTemplates] = useState<LessonTemplate[]>([]);
@@ -124,6 +127,7 @@ export default function EditAnalysisPage() {
             goalContent,
             lessonContent,
             coachContent,
+            trainerContent,
             memoContent,
             selectedImages
         };
@@ -176,6 +180,13 @@ export default function EditAnalysisPage() {
                     rawContent = rawContent.substring(0, memoIndex).trim();
                 }
 
+                let trainerContentFromData = "";
+                const trainerIndex = rawContent.indexOf("[분석 내용 - 트레이너]");
+                if (trainerIndex !== -1) {
+                    trainerContentFromData = rawContent.substring(trainerIndex + "[분석 내용 - 트레이너]".length).trim();
+                    rawContent = rawContent.substring(0, trainerIndex).trim();
+                }
+
                 let coachContentFromData = "";
                 const coachIndex = rawContent.indexOf("[분석 내용 - 코치]");
                 if (coachIndex !== -1) {
@@ -208,6 +219,7 @@ export default function EditAnalysisPage() {
                 setGoalContent(draftData?.goalContent !== undefined ? draftData.goalContent : goalContentFromData);
                 setLessonContent(draftData?.lessonContent !== undefined ? draftData.lessonContent : playerContentFromData);
                 setCoachContent(draftData?.coachContent !== undefined ? draftData.coachContent : coachContentFromData);
+                setTrainerContent(draftData?.trainerContent !== undefined ? draftData.trainerContent : trainerContentFromData);
                 setMemoContent(draftData?.memoContent !== undefined ? draftData.memoContent : memoContentFromData);
                 setExistingMemo(memoContentFromData);
                 setAfterLessonContent("");
@@ -371,6 +383,34 @@ export default function EditAnalysisPage() {
         }
     };
 
+    const handleTrainerAiHelper = async (mode: "summarize" | "expand") => {
+        if (!trainerContent.trim()) {
+            alert("먼저 트레이너 분석 내용을 간단히 입력해 주세요.");
+            return;
+        }
+        setTrainerAiLoadingMode(mode);
+        try {
+            const res = await fetch("/api/ai/lesson-helper", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    content: trainerContent,
+                    mode,
+                    category: selectedPart,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "AI 처리 실패");
+
+            setPrevTrainerContent(trainerContent);
+            setTrainerContent(data.result);
+        } catch (err: any) {
+            alert(err?.message || "AI 처리 중 오류가 발생했습니다.");
+        } finally {
+            setTrainerAiLoadingMode(null);
+        }
+    };
+
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files) {
             const filesArray = Array.from(e.target.files);
@@ -452,6 +492,9 @@ export default function EditAnalysisPage() {
             finalContent += lessonContent.trim();
             if (coachContent.trim()) {
                 finalContent += `\n\n[분석 내용 - 코치]\n${coachContent.trim()}`;
+            }
+            if (trainerContent.trim()) {
+                finalContent += `\n\n[분석 내용 - 트레이너]\n${trainerContent.trim()}`;
             }
             const isAuthorCheck = Boolean(currentUserId && (coachId === currentUserId || currentUserRole === "super_admin"));
             const finalMemo = isAuthorCheck ? memoContent.trim() : existingMemo;
@@ -1062,6 +1105,75 @@ export default function EditAnalysisPage() {
                                         className="flex items-center gap-1 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 shadow-sm hover:shadow transition-all disabled:opacity-50 whitespace-nowrap shrink-0"
                                     >
                                         {coachAiLoadingMode === "expand" ? (
+                                            <div className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin shrink-0" />
+                                        ) : (
+                                            <Sparkles size={14} className="shrink-0" />
+                                        )}
+                                        <span>AI 보완</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* ── 분석 내용 - 트레이너 ── */}
+                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-sm space-y-4">
+                        <div className="flex items-center justify-between">
+                            <SectionTitle>
+                                <FileText size={20} className="text-emerald-500" /> 분석 내용 - 트레이너
+                            </SectionTitle>
+                        </div>
+                        <div className="flex flex-col gap-3">
+                            <textarea
+                                rows={6}
+                                value={trainerContent}
+                                onChange={(e) => setTrainerContent(e.target.value)}
+                                placeholder="트레이너 분석 내용을 간략하게 적은 후, 하단 AI 버튼을 누르면 전문적이고 조리 있게 정리해 드립니다."
+                                className="w-full p-4 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all resize-y"
+                            />
+                            <div className="flex items-center justify-between gap-2 pt-1">
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                    <VoiceInputButton
+                                        disabled={trainerAiLoadingMode !== null}
+                                        onTranscript={(spoken) =>
+                                            setTrainerContent((prev) => (prev ? `${prev} ${spoken}` : spoken))
+                                        }
+                                    />
+                                    {prevTrainerContent !== null && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setTrainerContent(prevTrainerContent);
+                                                setPrevTrainerContent(null);
+                                            }}
+                                            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0"
+                                        >
+                                            <RotateCcw size={13} className="shrink-0" />
+                                            <span>되돌리기</span>
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                                    <button
+                                        type="button"
+                                        disabled={trainerAiLoadingMode !== null}
+                                        onClick={() => handleTrainerAiHelper("summarize")}
+                                        className="flex items-center gap-1 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border border-indigo-200 dark:border-indigo-700/60 bg-indigo-50/70 dark:bg-indigo-950/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition-all shadow-sm disabled:opacity-50 whitespace-nowrap shrink-0"
+                                    >
+                                        {trainerAiLoadingMode === "summarize" ? (
+                                            <div className="w-3.5 h-3.5 border-2 border-indigo-400/40 border-t-indigo-600 rounded-full animate-spin shrink-0" />
+                                        ) : (
+                                            <Sparkles size={14} className="shrink-0" />
+                                        )}
+                                        <span>AI 다듬기</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={trainerAiLoadingMode !== null}
+                                        onClick={() => handleTrainerAiHelper("expand")}
+                                        className="flex items-center gap-1 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-700 hover:to-violet-700 shadow-sm hover:shadow transition-all disabled:opacity-50 whitespace-nowrap shrink-0"
+                                    >
+                                        {trainerAiLoadingMode === "expand" ? (
                                             <div className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin shrink-0" />
                                         ) : (
                                             <Sparkles size={14} className="shrink-0" />
