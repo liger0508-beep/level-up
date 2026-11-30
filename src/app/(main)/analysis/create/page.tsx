@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import React, { useState, useMemo, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { BookOpen, Calendar, CheckCircle2, ChevronLeft, ChevronRight, Edit2, Flag, Image as ImageIcon, MapPin, Search, Trash2, Upload, Video, X, FileText, User, Circle, CornerDownRight, Plus, Check, ChevronDown, ChevronUp, Paperclip, Sparkles, RotateCcw, LineChart, Target, MessageSquare } from "lucide-react";
+import { BookOpen, Calendar, CheckCircle2, ChevronLeft, ChevronRight, Edit2, Flag, Image as ImageIcon, MapPin, Search, Trash2, Upload, Video, X, FileText, User, UserCheck, Trophy, Circle, CornerDownRight, Plus, Check, ChevronDown, ChevronUp, Paperclip, Sparkles, RotateCcw, LineChart, Target, MessageSquare } from "lucide-react";
 import { CategoryTabs } from "@/components/ui/CategoryTabs";
 import { FileUploadButton } from "@/components/ui/FileUploadButton";
 import { PageTitle, SectionTitle, LabelText, BodyText, Caption } from "@/components/ui/Typography";
@@ -21,7 +21,9 @@ import { LessonHistoryModal } from "@/components/lesson/LessonHistoryModal";
 import { LinkedLessonCard } from "@/components/training-plan/LinkedLessonCard";
 import ReferenceDataModal from "@/components/lesson/ReferenceDataModal";
 import { uploadFiles } from "@/lib/storage-sync";
-import { formatLocalDate } from "@/lib/utils";
+import { formatLocalDate, getKstDateStr } from "@/lib/utils";
+import { fetchEffectiveMonthlyAssignments } from "@/lib/assignment-sync";
+import { getStoredTournaments } from "@/lib/tournament-sync";
 import { CustomVideoPlayer } from "@/components/ui/CustomVideoPlayer";
 import { VoiceInputButton } from "@/components/ui/VoiceInputButton";
 import { ScheduleEventDialog } from "@/components/schedule/ScheduleEventDialog";
@@ -615,6 +617,93 @@ function CreateAnalysisContent() {
 
     const lastSelectedPlayer = selectedPlayers[selectedPlayers.length - 1];
 
+    const [playerSummary, setPlayerSummary] = useState<{
+        coachName: string | null;
+        prevTournament: { name: string; date: string; resultText: string } | null;
+        nextTournament: { name: string; date: string } | null;
+    } | null>(null);
+
+    useEffect(() => {
+        if (!lastSelectedPlayer) {
+            setPlayerSummary(null);
+            return;
+        }
+        let cancelled = false;
+        async function loadPlayerSummary() {
+            try {
+                const supabase = createClient();
+                const todayStr = getKstDateStr();
+                const currentMonth = todayStr.slice(0, 7);
+
+                const [{ data: athleteRow }, { rows: assignRows }, tournaments, { data: resultRows }] =
+                    await Promise.all([
+                        supabase
+                            .from("users")
+                            .select("id")
+                            .eq("role", "athlete")
+                            .eq("name", lastSelectedPlayer)
+                            .maybeSingle(),
+                        fetchEffectiveMonthlyAssignments(supabase, currentMonth, true),
+                        getStoredTournaments(),
+                        supabase
+                            .from("tournament_results")
+                            .select("tournament_id, cumulative_score, rank, round_date")
+                            .eq("athlete_name", lastSelectedPlayer)
+                            .order("round_date", { ascending: false }),
+                    ]);
+
+                if (cancelled) return;
+
+                const matchedAssign = athleteRow?.id
+                    ? assignRows.find((r: any) => r.athlete_id === athleteRow.id)
+                    : null;
+                const coachName = matchedAssign?.coach?.name || null;
+
+                const playerTournaments = tournaments
+                    .filter((t) => !t.players || t.players.length === 0 || t.players.includes(lastSelectedPlayer))
+                    .map((t) => {
+                        const startPart = (t.date || "").split("~")[0].trim();
+                        const fullStart = `${t.year}-${startPart}`;
+                        return { ...t, fullStart };
+                    })
+                    .sort((a, b) => a.fullStart.localeCompare(b.fullStart));
+
+                const nextT = playerTournaments.find((t) => t.fullStart >= todayStr) || null;
+                const pastTournaments = playerTournaments.filter((t) => t.fullStart < todayStr);
+                const prevT = pastTournaments.length > 0 ? pastTournaments[pastTournaments.length - 1] : null;
+
+                let prevResultText = "";
+                if (prevT && resultRows) {
+                    const matchedRes = resultRows.find((r: any) => r.tournament_id === prevT.id);
+                    if (matchedRes) {
+                        const parts: string[] = [];
+                        if (matchedRes.cumulative_score !== null && matchedRes.cumulative_score !== undefined) {
+                            parts.push(`${matchedRes.cumulative_score > 0 ? "+" : ""}${matchedRes.cumulative_score}`);
+                        }
+                        if (matchedRes.rank) parts.push(`${matchedRes.rank}위`);
+                        prevResultText = parts.join(" · ");
+                    }
+                }
+
+                setPlayerSummary({
+                    coachName,
+                    prevTournament: prevT
+                        ? { name: prevT.name, date: `${prevT.year}.${prevT.date}`, resultText: prevResultText }
+                        : null,
+                    nextTournament: nextT
+                        ? { name: nextT.name, date: `${nextT.year}.${nextT.date}` }
+                        : null,
+                });
+            } catch (err) {
+                console.error("Failed to load player summary:", err);
+            }
+        }
+        loadPlayerSummary();
+        return () => {
+            cancelled = true;
+        };
+    }, [lastSelectedPlayer]);
+
     useEffect(() => {
         if (lastSelectedPlayer) {
             Promise.all([
@@ -893,6 +982,54 @@ function CreateAnalysisContent() {
                     {/* ── 2. History & Reference (Conditional) ── */}
                     {selectedPlayers.length > 0 && selectedPart && (
                         <div className="space-y-6">
+                            {/* 0. 선수 담임코치 & 대회 정보 */}
+                            <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <SectionTitle>
+                                        <UserCheck size={18} className="text-brand-navy dark:text-brand-navy-light" /> {lastSelectedPlayer} 선수 정보
+                                    </SectionTitle>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <div className="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/70 dark:border-zinc-700/60 px-4 py-3">
+                                        <span className="text-[11px] font-semibold text-zinc-400 block">담임 코치</span>
+                                        <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mt-0.5 block">
+                                            {playerSummary?.coachName || "미지정"}
+                                        </span>
+                                    </div>
+                                    <div className="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/70 dark:border-zinc-700/60 px-4 py-3">
+                                        <span className="text-[11px] font-semibold text-zinc-400 block">지난 대회</span>
+                                        {playerSummary?.prevTournament ? (
+                                            <div className="mt-0.5 space-y-0.5">
+                                                <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
+                                                    {playerSummary.prevTournament.name}
+                                                </p>
+                                                <p className="text-xs text-zinc-500">
+                                                    {playerSummary.prevTournament.date}
+                                                    {playerSummary.prevTournament.resultText ? ` · ${playerSummary.prevTournament.resultText}` : ""}
+                                                </p>
+                                            </div>
+                                        ) : (
+                                            <span className="text-xs text-zinc-400 mt-1 block">없음</span>
+                                        )}
+                                    </div>
+                                    <div className="rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/70 dark:border-zinc-700/60 px-4 py-3">
+                                        <span className="text-[11px] font-semibold text-zinc-400 block">다음 대회</span>
+                                        {playerSummary?.nextTournament ? (
+                                            <div className="mt-0.5 space-y-0.5">
+                                                <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
+                                                    {playerSummary.nextTournament.name}
+                                                </p>
+                                                <p className="text-xs text-zinc-500">
+                                                    {playerSummary.nextTournament.date}
+                                                </p>
+                                            </div>
+                                        ) : (
+                                            <span className="text-xs text-zinc-400 mt-1 block">없음</span>
+                                        )}
+                                    </div>
+                                </div>
+                            </section>
+
                             {/* 1. 최근 목표 설정 */}
                             <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm">
                                 <div className="flex items-center justify-between mb-2">

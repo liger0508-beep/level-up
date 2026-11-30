@@ -11,10 +11,13 @@ import {
   Calendar,
   MessageSquare,
   Flag,
+  LayoutDashboard,
+  List,
 } from "lucide-react";
 import { cn, getKstDateStr } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { fetchEffectiveMonthlyAssignments } from "@/lib/assignment-sync";
+import AthleteDashboard from "@/components/coach-athletes/AthleteDashboard";
 
 type ActivityKind =
   | "analysis"
@@ -152,7 +155,9 @@ export default function CoachAthletesPage() {
   const [assignments, setAssignments] = useState<{ coach_id: string; athlete_id: string }[]>([]);
 
   const [selectedCoachId, setSelectedCoachId] = useState<string>("");
+  const [currentUserRole, setCurrentUserRole] = useState<string | null>(null);
   const [selectedAthleteId, setSelectedAthleteId] = useState<string>("all");
+  const [viewMode, setViewMode] = useState<"dashboard" | "activities">("dashboard");
   const [selectedKind, setSelectedKind] = useState<ActivityKind | "all">("all");
   const [activities, setActivities] = useState<ActivityItem[]>([]);
 
@@ -199,6 +204,14 @@ export default function CoachAthletesPage() {
         setAssignments((assignData || []).filter((x: any) => x.coach_id && x.athlete_id));
 
         const uid = authRes?.user?.id;
+        if (uid) {
+          const { data: meData } = await supabase
+            .from("users")
+            .select("role")
+            .eq("id", uid)
+            .maybeSingle();
+          setCurrentUserRole(meData?.role || null);
+        }
         const isSelfCoach = cleanCoaches.some((c) => c.id === uid);
         if (isSelfCoach && uid) {
           setSelectedCoachId(uid);
@@ -232,6 +245,13 @@ export default function CoachAthletesPage() {
     setSelectedAthleteId("all");
   }, [selectedCoachId]);
 
+  // Default to dashboard view whenever an individual athlete is selected
+  useEffect(() => {
+    if (selectedAthleteId !== "all") {
+      setViewMode("dashboard");
+    }
+  }, [selectedAthleteId]);
+
   const targetAthleteIds = useMemo(() => {
     if (selectedAthleteId !== "all") {
       return assignedAthletes.some((a) => a.id === selectedAthleteId)
@@ -241,9 +261,12 @@ export default function CoachAthletesPage() {
     return assignedAthletes.map((a) => a.id);
   }, [assignedAthletes, selectedAthleteId]);
 
-  // Fetch all recent activities for targetAthleteIds
+  // Fetch all recent activities for targetAthleteIds (only when viewing activities)
   useEffect(() => {
     if (initLoading) return;
+    if (selectedAthleteId !== "all" && viewMode === "dashboard") {
+      return;
+    }
     if (targetAthleteIds.length === 0) {
       setActivities([]);
       return;
@@ -434,7 +457,7 @@ export default function CoachAthletesPage() {
     return () => {
       cancelled = true;
     };
-  }, [initLoading, targetAthleteIds, athletesMap]);
+  }, [initLoading, targetAthleteIds, athletesMap, selectedAthleteId, viewMode]);
 
   const visibleActivities = useMemo(() => {
     if (selectedKind === "all") return activities;
@@ -456,7 +479,7 @@ export default function CoachAthletesPage() {
         <div className="flex items-center gap-2">
           <UserCheck size={24} className="text-brand-navy dark:text-brand-navy-light shrink-0" />
           <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50 tracking-tight">
-            담임 선수 관리
+            선수별 대시보드
           </h1>
         </div>
 
@@ -484,12 +507,12 @@ export default function CoachAthletesPage() {
           </div>
 
           {/* 2. Assigned Athletes Selection Pills */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1">
             <button
               type="button"
               onClick={() => setSelectedAthleteId("all")}
               className={cn(
-                "px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-all shadow-sm active:scale-95 border cursor-pointer",
+                "shrink-0 px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-all shadow-sm active:scale-95 border cursor-pointer",
                 selectedAthleteId === "all"
                   ? "bg-brand-navy border-brand-navy text-white"
                   : "bg-white border-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-300 hover:bg-zinc-50"
@@ -505,7 +528,7 @@ export default function CoachAthletesPage() {
                   type="button"
                   onClick={() => setSelectedAthleteId(athlete.id)}
                   className={cn(
-                    "px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-all shadow-sm active:scale-95 border cursor-pointer",
+                    "shrink-0 px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-all shadow-sm active:scale-95 border cursor-pointer",
                     active
                       ? "bg-brand-navy border-brand-navy text-white"
                       : "bg-white border-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-300 hover:bg-zinc-50"
@@ -516,14 +539,56 @@ export default function CoachAthletesPage() {
               );
             })}
             {assignedAthletes.length === 0 && (
-              <span className="text-xs text-zinc-400 px-2 py-1">
+              <span className="shrink-0 text-xs text-zinc-400 px-2 py-1 whitespace-nowrap">
                 배정된 활성 선수가 없습니다.
               </span>
             )}
           </div>
         </div>
 
-        {/* 3. Query Results Header + Optional Type Filter */}
+        {/* 3. View Mode Toggle (when individual athlete selected) & Content */}
+        {selectedAthleteId !== "all" && athletesMap[selectedAthleteId] && (
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <div className="inline-flex items-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-1 shadow-sm">
+              <button
+                type="button"
+                onClick={() => setViewMode("dashboard")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer",
+                  viewMode === "dashboard"
+                    ? "bg-brand-navy text-white shadow-sm"
+                    : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                )}
+              >
+                <LayoutDashboard size={14} />
+                대시보드
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("activities")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer",
+                  viewMode === "activities"
+                    ? "bg-brand-navy text-white shadow-sm"
+                    : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                )}
+              >
+                <List size={14} />
+                활동 내역
+              </button>
+            </div>
+          </div>
+        )}
+
+        {selectedAthleteId !== "all" &&
+        athletesMap[selectedAthleteId] &&
+        viewMode === "dashboard" ? (
+          <AthleteDashboard
+            athlete={athletesMap[selectedAthleteId]}
+            coachName={coaches.find((c) => c.id === selectedCoachId)?.name}
+            userRole={currentUserRole}
+          />
+        ) : (
         <div className="space-y-3 pt-2">
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <div className="flex items-baseline gap-2">
@@ -623,6 +688,7 @@ export default function CoachAthletesPage() {
             </div>
           )}
         </div>
+        )}
       </main>
     </div>
   );

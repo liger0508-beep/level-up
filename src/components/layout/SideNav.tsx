@@ -127,7 +127,7 @@ const menuItems = [
         title: "시스템 관리",
         icon: Server,
         subItems: [
-            { key: "coach-athletes", title: "담임 선수 관리", href: "/coach-athletes" },
+            { key: "coach-athletes", title: "선수별 대시보드", href: "/coach-athletes" },
             { key: "attendance-kiosk", title: "출석체크 번호 입력", href: "/operations/attendance/kiosk" },
             { key: "branches", title: "지점 관리", href: "/system/branches" },
             { key: "athletes", title: "선수 관리", href: "/system/athletes" },
@@ -288,7 +288,7 @@ export function SideNav() {
                         sessionStorage.setItem(cacheKey, userRole);
                     }
                 })
-                .catch(() => {});
+                .catch(() => { });
         };
 
         const win = window as any;
