@@ -149,10 +149,9 @@ export function AttendanceKioskView({ showBackButton = true }: AttendanceKioskVi
 
   return (
     <div className="min-h-screen bg-white text-zinc-900 flex flex-col overflow-x-hidden">
-      {/* Header: Left (ATTENDANCE), Right (Time & Date) */}
-      <div className="p-6 sm:p-8 flex items-end justify-between border-b border-zinc-200 bg-white/95 backdrop-blur-md sticky top-0 z-10">
-        <div className="flex flex-col gap-4">
-          {showBackButton && (
+      <div className="flex-1 flex flex-col justify-center max-w-4xl mx-auto w-full px-6 sm:px-8 py-8">
+        {showBackButton && (
+          <div className="mb-4">
             <button
               onClick={() => router.back()}
               className="flex items-center gap-2 text-zinc-500 hover:text-zinc-900 transition-colors w-fit"
@@ -160,32 +159,36 @@ export function AttendanceKioskView({ showBackButton = true }: AttendanceKioskVi
               <ArrowLeft size={20} />
               <span className="text-sm font-bold">종료</span>
             </button>
-          )}
-          <div className="space-y-1">
-            <h1 className="text-3xl font-black tracking-tight text-brand-navy">ATTENDANCE</h1>
-            <p className="text-xs text-zinc-400 font-bold uppercase tracking-widest">
+          </div>
+        )}
+
+        {/* Header: Left (ATTENDANCE), Right (Time & Date) — positioned right above the instruction */}
+        <div className="pb-5 mb-6 flex items-end justify-between gap-3 border-b border-zinc-200">
+          <div className="space-y-1 min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-brand-navy">
+              ATTENDANCE
+            </h1>
+            <p className="text-[11px] sm:text-xs text-zinc-400 font-bold uppercase tracking-widest">
               Digital Kiosk v1.0
+            </p>
+          </div>
+
+          <div className="text-right shrink-0">
+            <p
+              suppressHydrationWarning
+              className="text-2xl sm:text-4xl font-black tracking-tighter leading-none text-zinc-900"
+            >
+              {format(currentTime, "HH:mm:ss")}
+            </p>
+            <p
+              suppressHydrationWarning
+              className="text-[11px] sm:text-sm text-zinc-500 font-bold mt-1.5 uppercase"
+            >
+              {format(currentTime, "yyyy. MM. dd (EEEE)", { locale: ko })}
             </p>
           </div>
         </div>
 
-        <div className="text-right">
-          <p
-            suppressHydrationWarning
-            className="text-3xl sm:text-4xl font-black tracking-tighter leading-none text-zinc-900"
-          >
-            {format(currentTime, "HH:mm:ss")}
-          </p>
-          <p
-            suppressHydrationWarning
-            className="text-xs sm:text-sm text-zinc-500 font-bold mt-1.5 uppercase"
-          >
-            {format(currentTime, "yyyy. MM. dd (EEEE)", { locale: ko })}
-          </p>
-        </div>
-      </div>
-
-      <div className="flex-1 flex flex-col justify-center max-w-4xl mx-auto w-full px-6 sm:px-8 py-8">
         {/* Centered Instruction + Full-Width Branch Selection */}
         <div className="w-full mb-8 space-y-5">
           <p className="text-center text-zinc-800 font-bold text-lg sm:text-xl leading-snug break-keep">
