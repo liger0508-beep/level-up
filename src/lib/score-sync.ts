@@ -143,7 +143,7 @@ export async function fetchScoreById(scorecardId: string): Promise<ScoreData | n
     }
 }
 
-export async function fetchLatestScoreByPlayer(playerName: string, targetDate?: string): Promise<ScoreData | null> {
+export async function fetchLatestScoreByPlayer(playerName: string, targetDate?: string, only18Hole: boolean = false): Promise<ScoreData | null> {
     try {
         const supabase = createClient();
         
@@ -179,12 +179,19 @@ export async function fetchLatestScoreByPlayer(playerName: string, targetDate?: 
             query = query.lte("round_date", targetDate);
         }
 
-        const { data: scorecards } = await query.limit(10);
+        const { data: scorecards } = await query.limit(only18Hole ? 20 : 10);
 
         if (!scorecards || scorecards.length === 0) return null;
 
         // Find the most recent scorecard that is not a draft (is_final !== false)
-        const scorecard = scorecards.find((s: any) => s.is_final !== false);
+        const scorecard = scorecards.find((s: any) => {
+            if (s.is_final === false) return false;
+            if (only18Hole) {
+                const holes = Array.isArray(s.holes) ? s.holes : [];
+                return holes.length === 18 && holes.every((h: any) => Number(h.score) > 0);
+            }
+            return true;
+        });
 
         if (!scorecard) return null;
 

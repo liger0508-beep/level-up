@@ -151,18 +151,6 @@ const analysisModalPartOptions: { key: string; label: string }[] = [
     { key: "putt", label: "Putt" },
 ];
 
-const lessonModalPartOptions: { key: string; label: string }[] = [
-    { key: "all", label: "ALL" },
-    { key: "shot", label: "Shot" },
-    { key: "pitch", label: "Pitch" },
-    { key: "bunker", label: "Bunker" },
-    { key: "approach", label: "Approach" },
-    { key: "putt", label: "Putt" },
-    { key: "physical", label: "Physical" },
-    { key: "field", label: "Field" },
-    { key: "etc", label: "Etc" },
-];
-
 const mockRecentScore = {
     id: "s1",
     date: "2026-03-04",
@@ -217,10 +205,6 @@ function CreateAnalysisContent() {
         if (sessionStorage.getItem('openAnalysisHistoryModal') === 'true') {
             setIsAnalysisHistoryModalOpen(true);
             sessionStorage.removeItem('openAnalysisHistoryModal');
-        }
-        if (sessionStorage.getItem('openLessonHistoryModal') === 'true') {
-            setIsLessonHistoryModalOpen(true);
-            sessionStorage.removeItem('openLessonHistoryModal');
         }
 
 
@@ -487,7 +471,6 @@ function CreateAnalysisContent() {
     const [isGoalHistoryModalOpen, setIsGoalHistoryModalOpen] = useState(false);
     const [isAnalysisHistoryModalOpen, setIsAnalysisHistoryModalOpen] = useState(false);
     const [isMemoHistoryModalOpen, setIsMemoHistoryModalOpen] = useState(false);
-    const [isLessonHistoryModalOpen, setIsLessonHistoryModalOpen] = useState(false);
     const [isReferenceModalOpen, setIsReferenceModalOpen] = useState(false);
     const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
     const [bookedScheduleInfo, setBookedScheduleInfo] = useState<string | null>(null);
@@ -495,10 +478,6 @@ function CreateAnalysisContent() {
     const [analysisHistorySelectedPart, setAnalysisHistorySelectedPart] = useState<string>("all");
     const [analysisHistorySearchQuery, setAnalysisHistorySearchQuery] = useState("");
     const [analysisHistoryDisplayLimit, setAnalysisHistoryDisplayLimit] = useState(10);
-
-    const [lessonHistorySelectedPart, setLessonHistorySelectedPart] = useState<string>("all");
-    const [lessonHistorySearchQuery, setLessonHistorySearchQuery] = useState("");
-    const [lessonHistoryDisplayLimit, setLessonHistoryDisplayLimit] = useState(10);
 
     const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
     const [isUploading, setIsUploading] = useState(false);
@@ -509,11 +488,9 @@ function CreateAnalysisContent() {
 
     const [connectedLessonId, setConnectedLessonId] = useState<string | null>(null);
 
-    // Recent & All Records (Analysis & Lesson separated)
+    // Recent & All Records (Analysis)
     const [recentAnalyses, setRecentAnalyses] = useState<LessonRecord[]>([]);
     const [allAnalyses, setAllAnalyses] = useState<LessonRecord[]>([]);
-    const [recentLessons, setRecentLessons] = useState<LessonRecord[]>([]);
-    const [allLessons, setAllLessons] = useState<LessonRecord[]>([]);
 
     const analysisGoals = useMemo(() => {
         return allAnalyses
@@ -706,20 +683,15 @@ function CreateAnalysisContent() {
 
     useEffect(() => {
         if (lastSelectedPlayer) {
-            Promise.all([
-                fetchRecentLessonsByPlayer(lastSelectedPlayer, selectedPart === "all" ? undefined : selectedPart, "analysis"),
-                fetchRecentLessonsByPlayer(lastSelectedPlayer, selectedPart === "all" ? undefined : selectedPart, "lesson")
-            ]).then(([analyses, lessons]) => {
+            fetchRecentLessonsByPlayer(lastSelectedPlayer, selectedPart === "all" ? undefined : selectedPart, "analysis").then((analyses) => {
                 setRecentAnalyses(analyses);
-                setRecentLessons(lessons);
             });
         } else {
             setRecentAnalyses([]);
-            setRecentLessons([]);
         }
     }, [lastSelectedPlayer, selectedPart]);
 
-    // 히스토리 모달용 기록 (분석 및 레슨 분리)
+    // 히스토리 모달용 분석 기록
     useEffect(() => {
         if (lastSelectedPlayer) {
             fetchAllLessonsByPlayer(lastSelectedPlayer, undefined, Math.max(analysisHistoryDisplayLimit, 30), "analysis").then(setAllAnalyses);
@@ -727,14 +699,6 @@ function CreateAnalysisContent() {
             setAllAnalyses([]);
         }
     }, [lastSelectedPlayer, analysisHistoryDisplayLimit]);
-
-    useEffect(() => {
-        if (lastSelectedPlayer) {
-            fetchAllLessonsByPlayer(lastSelectedPlayer, undefined, lessonHistoryDisplayLimit, "lesson").then(setAllLessons);
-        } else {
-            setAllLessons([]);
-        }
-    }, [lastSelectedPlayer, lessonHistoryDisplayLimit]);
 
 
 
@@ -747,9 +711,7 @@ function CreateAnalysisContent() {
     const handlePlayerAdd = (p: string) => {
         // 새 선수 선택 시 임시 저장된 탭 초기화
         sessionStorage.removeItem('journalHistoryTab');
-        sessionStorage.removeItem('lessonHistoryTab');
         setAnalysisHistorySelectedPart("all");
-        setLessonHistorySelectedPart("all");
 
         if (!selectedPlayers.includes(p)) {
             setSelectedPlayers(prev => [...prev, p]);
@@ -761,9 +723,7 @@ function CreateAnalysisContent() {
     const handlePlayerRemove = (p: string) => {
         // 선수 목록에서 제거될 때도 (필요하다면) 초기화
         sessionStorage.removeItem('journalHistoryTab');
-        sessionStorage.removeItem('lessonHistoryTab');
         setAnalysisHistorySelectedPart("all");
-        setLessonHistorySelectedPart("all");
 
         setSelectedPlayers(prev => prev.filter(n => n !== p));
     };
@@ -1031,6 +991,7 @@ function CreateAnalysisContent() {
                             </section>
 
                             {/* 1. 최근 목표 설정 */}
+                            {latestGoal && (
                             <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm">
                                 <div className="flex items-center justify-between mb-2">
                                     <SectionTitle>
@@ -1038,32 +999,24 @@ function CreateAnalysisContent() {
                                     </SectionTitle>
                                 </div>
                                 <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 rounded-2xl flex flex-col relative transition-all hover:border-brand-navy/30">
-                                    {latestGoal ? (
-                                        <>
-                                            <div className="flex items-center justify-between mb-2">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="text-xs font-black px-2 py-0.5 rounded-md bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/20 dark:text-brand-navy-light uppercase">
-                                                        {latestGoal.category}
-                                                    </span>
-                                                    {latestGoal.coachName && (
-                                                        <span className="text-xs font-medium text-zinc-500">{latestGoal.coachName}</span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            <div className="flex-1 min-h-0 flex flex-col">
-                                                <div className="text-sm text-zinc-900 dark:text-zinc-100 mt-2 mb-2 whitespace-pre-wrap break-words">
-                                                    {latestGoal.goal}
-                                                </div>
-                                                <div className="text-[10px] text-zinc-400 mt-2">
-                                                    {latestGoal.created_at ? new Date(latestGoal.created_at).toLocaleDateString() : ""}
-                                                </div>
-                                            </div>
-                                        </>
-                                    ) : (
-                                        <div className="flex-1 min-h-[60px] flex items-center justify-center text-xs text-zinc-400 italic">
-                                            등록된 목표가 없습니다.
+                                    <div className="flex items-center justify-between mb-2">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-xs font-black px-2 py-0.5 rounded-md bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/20 dark:text-brand-navy-light uppercase">
+                                                {latestGoal.category}
+                                            </span>
+                                            {latestGoal.coachName && (
+                                                <span className="text-xs font-medium text-zinc-500">{latestGoal.coachName}</span>
+                                            )}
                                         </div>
-                                    )}
+                                    </div>
+                                    <div className="flex-1 min-h-0 flex flex-col">
+                                        <div className="text-sm text-zinc-900 dark:text-zinc-100 mt-2 mb-2 whitespace-pre-wrap break-words">
+                                            {latestGoal.goal}
+                                        </div>
+                                        <div className="text-[10px] text-zinc-400 mt-2">
+                                            {latestGoal.created_at ? new Date(latestGoal.created_at).toLocaleDateString() : ""}
+                                        </div>
+                                    </div>
 
                                     {analysisGoals.length > 0 && (
                                         <div className="mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-800 flex justify-between items-center">
@@ -1081,43 +1034,60 @@ function CreateAnalysisContent() {
                                     )}
                                 </div>
                             </section>
+                            )}
 
                             {/* 2-1. 최근 분석 내용 - 선수 */}
-                            <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm">
-                                <div className="flex items-center justify-between mb-2">
-                                    <SectionTitle>
-                                        <FileText size={18} className="text-brand-navy dark:text-brand-navy-light" /> 최근 분석 내용 - 선수
-                                    </SectionTitle>
-                                </div>
-                                <LinkedLessonCard
-                                    part={selectedPart}
-                                    lesson={playerAnalysisBodies.find(l => l.category === selectedPart) || playerAnalysisBodies[0] || null}
-                                    onMoreClick={() => setIsAnalysisHistoryModalOpen(true)}
-                                    moreText="더보기 (다른 분석 찾기)"
-                                    emptyText="선택된 선수 분석 내용이 없습니다."
-                                    readOnly={false}
-                                />
-                            </section>
+                            {(() => {
+                                const matchedPlayerAnalysis = selectedPart === "all"
+                                    ? (playerAnalysisBodies[0] || null)
+                                    : (playerAnalysisBodies.find(l => l.category?.toLowerCase() === selectedPart.toLowerCase()) || null);
+                                if (!matchedPlayerAnalysis) return null;
+                                return (
+                                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm">
+                                        <div className="flex items-center justify-between mb-2">
+                                            <SectionTitle>
+                                                <FileText size={18} className="text-brand-navy dark:text-brand-navy-light" /> 최근 분석 내용 - 선수
+                                            </SectionTitle>
+                                        </div>
+                                        <LinkedLessonCard
+                                            part={selectedPart}
+                                            lesson={matchedPlayerAnalysis}
+                                            onMoreClick={() => setIsAnalysisHistoryModalOpen(true)}
+                                            moreText="더보기 (다른 분석 찾기)"
+                                            emptyText="선택된 선수 분석 내용이 없습니다."
+                                            readOnly={false}
+                                        />
+                                    </section>
+                                );
+                            })()}
 
                             {/* 2-2. 최근 분석 내용 - 코치 */}
-                            <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm">
-                                <div className="flex items-center justify-between mb-2">
-                                    <SectionTitle>
-                                        <FileText size={18} className="text-brand-navy dark:text-brand-navy-light" /> 최근 분석 내용 - 코치
-                                    </SectionTitle>
-                                </div>
-                                <LinkedLessonCard
-                                    part={selectedPart}
-                                    lesson={coachAnalysisBodies.find(l => l.category === selectedPart) || coachAnalysisBodies[0] || null}
-                                    onMoreClick={() => setIsAnalysisHistoryModalOpen(true)}
-                                    moreText="더보기 (다른 분석 찾기)"
-                                    emptyText="선택된 코치 분석 내용이 없습니다."
-                                    readOnly={false}
-                                />
-                            </section>
+                            {(() => {
+                                const matchedCoachAnalysis = selectedPart === "all"
+                                    ? (coachAnalysisBodies[0] || null)
+                                    : (coachAnalysisBodies.find(l => l.category?.toLowerCase() === selectedPart.toLowerCase()) || null);
+                                if (!matchedCoachAnalysis) return null;
+                                return (
+                                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm">
+                                        <div className="flex items-center justify-between mb-2">
+                                            <SectionTitle>
+                                                <FileText size={18} className="text-brand-navy dark:text-brand-navy-light" /> 최근 분석 내용 - 코치
+                                            </SectionTitle>
+                                        </div>
+                                        <LinkedLessonCard
+                                            part={selectedPart}
+                                            lesson={matchedCoachAnalysis}
+                                            onMoreClick={() => setIsAnalysisHistoryModalOpen(true)}
+                                            moreText="더보기 (다른 분석 찾기)"
+                                            emptyText="선택된 코치 분석 내용이 없습니다."
+                                            readOnly={false}
+                                        />
+                                    </section>
+                                );
+                            })()}
 
                             {/* 3. 메모 (작성자 본인 비공개) */}
-                            {currentUserRole !== "athlete" && currentUserRole !== "parent" && (
+                            {currentUserRole !== "athlete" && currentUserRole !== "parent" && latestMemo && (
                                 <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm">
                                     <div className="flex items-center justify-between mb-2">
                                         <SectionTitle>
@@ -1128,32 +1098,24 @@ function CreateAnalysisContent() {
                                         </span>
                                     </div>
                                     <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 rounded-2xl flex flex-col relative transition-all hover:border-brand-navy/30">
-                                        {latestMemo ? (
-                                            <>
-                                                <div className="flex items-center justify-between mb-2">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="text-xs font-black px-2 py-0.5 rounded-md bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/20 dark:text-brand-navy-light uppercase">
-                                                            {latestMemo.category}
-                                                        </span>
-                                                        {latestMemo.coachName && (
-                                                            <span className="text-xs font-medium text-zinc-500">{latestMemo.coachName}</span>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                                <div className="flex-1 min-h-0 flex flex-col">
-                                                    <div className="text-sm text-zinc-900 dark:text-zinc-100 mt-2 mb-2 whitespace-pre-wrap break-words">
-                                                        {latestMemo.memo}
-                                                    </div>
-                                                    <div className="text-[10px] text-zinc-400 mt-2">
-                                                        {latestMemo.created_at ? new Date(latestMemo.created_at).toLocaleDateString() : ""}
-                                                    </div>
-                                                </div>
-                                            </>
-                                        ) : (
-                                            <div className="flex-1 min-h-[60px] flex items-center justify-center text-xs text-zinc-400 italic">
-                                                작성된 메모가 없습니다.
+                                        <div className="flex items-center justify-between mb-2">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-xs font-black px-2 py-0.5 rounded-md bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/20 dark:text-brand-navy-light uppercase">
+                                                    {latestMemo.category}
+                                                </span>
+                                                {latestMemo.coachName && (
+                                                    <span className="text-xs font-medium text-zinc-500">{latestMemo.coachName}</span>
+                                                )}
                                             </div>
-                                        )}
+                                        </div>
+                                        <div className="flex-1 min-h-0 flex flex-col">
+                                            <div className="text-sm text-zinc-900 dark:text-zinc-100 mt-2 mb-2 whitespace-pre-wrap break-words">
+                                                {latestMemo.memo}
+                                            </div>
+                                            <div className="text-[10px] text-zinc-400 mt-2">
+                                                {latestMemo.created_at ? new Date(latestMemo.created_at).toLocaleDateString() : ""}
+                                            </div>
+                                        </div>
 
                                         {analysisMemos.length > 0 && (
                                             <div className="mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-800 flex justify-between items-center">
@@ -1173,23 +1135,6 @@ function CreateAnalysisContent() {
                                 </section>
                             )}
 
-                            {/* Lesson History Box */}
-                            <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm">
-                                <div className="flex items-center justify-between mb-2">
-                                    <SectionTitle>
-                                        <FileText size={18} className="text-brand-navy dark:text-brand-navy-light" /> 최근 레슨 기록
-                                    </SectionTitle>
-                                </div>
-                                <LinkedLessonCard
-                                    part={selectedPart}
-                                    lesson={recentLessons.find(l => l.category === selectedPart) || recentLessons[0] || null}
-                                    onMoreClick={() => setIsLessonHistoryModalOpen(true)}
-                                    moreText="더보기 (다른 레슨 찾기)"
-                                    emptyText="선택된 레슨 기록이 없습니다."
-                                    readOnly={false}
-                                />
-                            </section>
-
                             {/* Reference Data Box */}
                             <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm">
                                 <div className="flex items-center justify-between">
@@ -1207,6 +1152,19 @@ function CreateAnalysisContent() {
                             </section>
                         </div>
                     )}
+
+                    {/* ── 새 분석 내용 작성 구분선 ── */}
+                    <div className="relative py-4">
+                        <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                            <div className="w-full border-t-2 border-dashed border-brand-navy/25 dark:border-brand-navy-light/25" />
+                        </div>
+                        <div className="relative flex justify-center">
+                            <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-brand-navy text-white text-xs font-bold shadow-sm">
+                                <Sparkles size={13} />
+                                새 분석 내용 작성 시작
+                            </span>
+                        </div>
+                    </div>
 
                     {/* ── 3. 교정전 (Before) ── */}
                     <section id="before-correction-section" className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-sm space-y-6">
@@ -1838,25 +1796,6 @@ function CreateAnalysisContent() {
                 readOnly={true}
                 title="최근 분석 내용 찾아보기"
                 itemType="analysis"
-            />
-
-            {/* Lesson History Modal */}
-            <LessonHistoryModal
-                isOpen={isLessonHistoryModalOpen}
-                onClose={() => setIsLessonHistoryModalOpen(false)}
-                allLessons={allLessons}
-                historySelectedPart={lessonHistorySelectedPart}
-                setHistorySelectedPart={setLessonHistorySelectedPart}
-                historySearchQuery={lessonHistorySearchQuery}
-                setHistorySearchQuery={setLessonHistorySearchQuery}
-                historyDisplayLimit={lessonHistoryDisplayLimit}
-                setHistoryDisplayLimit={setLessonHistoryDisplayLimit}
-                connectedLessonId={null}
-                setConnectedLessonId={() => {}}
-                partOptions={lessonModalPartOptions}
-                readOnly={true}
-                title="최근 레슨 기록 찾아보기"
-                itemType="lesson"
             />
 
             <ReferenceDataModal

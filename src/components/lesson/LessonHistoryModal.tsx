@@ -31,6 +31,52 @@ export interface LessonHistoryModalProps {
     itemType?: "lesson" | "analysis";
 }
 
+function parseAnalysisSections(raw: string) {
+    let text = String(raw || "");
+    const memoIdx = text.indexOf("[메모]");
+    if (memoIdx !== -1) text = text.substring(0, memoIdx).trim();
+
+    let trainer = "";
+    const trainerIdx = text.indexOf("[분석 내용 - 트레이너]");
+    if (trainerIdx !== -1) {
+        trainer = text.substring(trainerIdx + "[분석 내용 - 트레이너]".length).trim();
+        text = text.substring(0, trainerIdx).trim();
+    }
+
+    let coach = "";
+    const coachIdx = text.indexOf("[분석 내용 - 코치]");
+    if (coachIdx !== -1) {
+        coach = text.substring(coachIdx + "[분석 내용 - 코치]".length).trim();
+        text = text.substring(0, coachIdx).trim();
+    }
+
+    let goal = "";
+    let player = text;
+    const goalIdx = player.indexOf("[목표 설정]");
+    if (goalIdx !== -1) {
+        const playerIdx = player.indexOf("[분석 내용 - 선수]");
+        if (playerIdx !== -1) {
+            goal = player.substring(goalIdx + "[목표 설정]".length, playerIdx).trim();
+            player = player.substring(playerIdx + "[분석 내용 - 선수]".length).trim();
+        } else {
+            goal = player.substring(goalIdx + "[목표 설정]".length).trim();
+            player = "";
+        }
+    } else {
+        const playerIdx = player.indexOf("[분석 내용 - 선수]");
+        if (playerIdx !== -1) {
+            player = player.substring(playerIdx + "[분석 내용 - 선수]".length).trim();
+        }
+    }
+
+    const afterIdx = player.indexOf("[교정 후]");
+    if (afterIdx !== -1) {
+        player = player.substring(0, afterIdx).trim();
+    }
+
+    return { goal, player, coach, trainer };
+}
+
 export function LessonHistoryModal({
     isOpen,
     onClose,
@@ -126,9 +172,45 @@ export function LessonHistoryModal({
                                                     </span>
                                                 </div>
                                             </div>
-                                            <p className="text-[13px] text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap leading-relaxed mt-1">
-                                                {lesson.content}
-                                            </p>
+                                            {basePath === "analysis" ? (() => {
+                                                const parsed = parseAnalysisSections(lesson.content || (lesson as any).comment || "");
+                                                const sections = [
+                                                    { key: "goal", label: "목표", text: parsed.goal },
+                                                    { key: "player", label: "분석 내용 - 선수", text: parsed.player },
+                                                    { key: "coach", label: "분석 내용 - 코치", text: parsed.coach },
+                                                    { key: "trainer", label: "분석 내용 - 트레이너", text: parsed.trainer },
+                                                ].filter((s) => s.text.length > 0);
+
+                                                if (sections.length === 0) {
+                                                    return (
+                                                        <p className="text-[13px] text-zinc-400 italic mt-1">
+                                                            작성된 분석 내용이 없습니다.
+                                                        </p>
+                                                    );
+                                                }
+
+                                                return (
+                                                    <div className="space-y-2 mt-2">
+                                                        {sections.map((sec) => (
+                                                            <div
+                                                                key={sec.key}
+                                                                className="rounded-xl border border-zinc-200/80 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40 p-3"
+                                                            >
+                                                                <p className="text-xs font-bold text-zinc-700 dark:text-zinc-200 mb-1.5">
+                                                                    {sec.label}
+                                                                </p>
+                                                                <p className="text-[13px] text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap leading-relaxed">
+                                                                    {sec.text}
+                                                                </p>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                );
+                                            })() : (
+                                                <p className="text-[13px] text-zinc-600 dark:text-zinc-400 whitespace-pre-wrap leading-relaxed mt-1">
+                                                    {lesson.content}
+                                                </p>
+                                            )}
                                         </div>
                                     );
                                 })}

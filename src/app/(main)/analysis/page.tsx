@@ -465,6 +465,7 @@ export default function AnalysisPage() {
                     sessionStorage.removeItem('openPlayerLessonHistoryModal');
                 }}
                 allAthletes={allAthletes}
+                mode="analysis"
             />
 
             {/* ── Filter Buttons ── */}

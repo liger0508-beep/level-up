@@ -439,23 +439,35 @@ export default function ReferenceDataModal({ isOpen, onClose, playerName }: { is
                 if (!userRes) return;
                 const userId = userRes.id;
 
-                // 1. Fetch Recent Scorecard metadata (only analyze the latest 1 initially)
+                // 1. Fetch Recent Scorecard metadata (find the latest completed 18-hole round initially)
                 const { data: scorecards } = await supabase
                     .from("scorecards")
                     .select("id, round_date, course_name, total_score, athlete_id, memo, is_final")
                     .eq("athlete_id", userId)
                     .order("round_date", { ascending: false })
                     .order("created_at", { ascending: false })
-                    .limit(10);
+                    .limit(20);
 
                 const finals = (scorecards || []).filter((s: any) => s.is_final !== false);
                 if (isMounted) setFinalScorecards(finals);
 
-                const sc = finals[0];
-                if (sc) {
+                const isCompleted18Hole = (holes: HoleAnalysis[]) => {
+                    const unique = holes.filter((v, i, a) => a.findIndex((t) => t.holeNumber === v.holeNumber) === i);
+                    return unique.length === 18 && unique.every((h) => h.score > 0);
+                };
+
+                let first18HoleRound: { sc: any; result: HoleAnalysis[] } | null = null;
+                for (const sc of finals) {
                     const result = await calculateScorecardAnalysis(sc.id);
                     roundAnalysisCacheRef.current[sc.id] = result;
-                    const built = buildScoreDataFromRounds([{ sc, result }]);
+                    if (isCompleted18Hole(result)) {
+                        first18HoleRound = { sc, result };
+                        break;
+                    }
+                }
+
+                if (first18HoleRound) {
+                    const built = buildScoreDataFromRounds([first18HoleRound]);
                     scoreCacheRef.current[1] = built;
                     if (isMounted) setScoreData(built);
                 } else if (isMounted) {
@@ -551,18 +563,24 @@ export default function ReferenceDataModal({ isOpen, onClose, playerName }: { is
 
         setScoreLoading(true);
         try {
-            const targetCards = finalScorecards.slice(0, nextCount);
-            const rounds = await Promise.all(
-                targetCards.map(async (sc: any) => {
-                    let result = roundAnalysisCacheRef.current[sc.id];
-                    if (!result) {
-                        result = await calculateScorecardAnalysis(sc.id);
-                        roundAnalysisCacheRef.current[sc.id] = result;
-                    }
-                    return { sc, result };
-                })
-            );
-            const built = buildScoreDataFromRounds(rounds);
+            const isCompleted18Hole = (holes: HoleAnalysis[]) => {
+                const unique = holes.filter((v, i, a) => a.findIndex((t) => t.holeNumber === v.holeNumber) === i);
+                return unique.length === 18 && unique.every((h) => h.score > 0);
+            };
+
+            const rounds: { sc: any; result: HoleAnalysis[] }[] = [];
+            for (const sc of finalScorecards) {
+                if (rounds.length >= nextCount) break;
+                let result = roundAnalysisCacheRef.current[sc.id];
+                if (!result) {
+                    result = await calculateScorecardAnalysis(sc.id);
+                    roundAnalysisCacheRef.current[sc.id] = result;
+                }
+                if (isCompleted18Hole(result)) {
+                    rounds.push({ sc, result });
+                }
+            }
+            const built = rounds.length > 0 ? buildScoreDataFromRounds(rounds) : null;
             scoreCacheRef.current[nextCount] = built;
             setScoreData(built);
         } catch (err) {

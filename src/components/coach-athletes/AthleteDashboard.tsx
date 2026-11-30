@@ -374,7 +374,7 @@ export default function AthleteDashboard({
             .eq("athlete_id", athlete.id)
             .order("round_date", { ascending: false })
             .order("created_at", { ascending: false })
-            .limit(5),
+            .limit(20),
           supabase
             .from("schedules")
             .select("id, title, event_type, start_time, status, creator:users!schedules_creator_id_fkey(name)")
@@ -582,7 +582,7 @@ export default function AthleteDashboard({
           }
         }
 
-        // 8. Scorecards + HoleAnalysis (up to 5)
+        // 8. Scorecards + HoleAnalysis (18-hole completed rounds only, up to 5)
         const scList = scorecardRows || [];
         const analyzedScorecards: ScorecardWithAnalysis[] = await Promise.all(
           scList.map(async (sc: any) => {
@@ -610,8 +610,12 @@ export default function AthleteDashboard({
           })
         );
 
+        const completed18HoleScorecards = analyzedScorecards
+          .filter((sc) => sc.holes.length === 18 && sc.holes.every((h) => h.score > 0))
+          .slice(0, 5);
+
         if (!cancelled) {
-          setScorecards(analyzedScorecards);
+          setScorecards(completed18HoleScorecards);
         }
       } catch (err) {
         console.error("Failed to load athlete dashboard:", err);
@@ -707,12 +711,12 @@ export default function AthleteDashboard({
             <h2 className="text-xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight">
               {athlete.name}
             </h2>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
-              <MapPin size={11} />
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-sm font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+              <MapPin size={12} />
               {athlete.branch || "지점 미지정"}
             </span>
             {coachName && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/30 dark:text-brand-navy-light">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-sm font-semibold bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/30 dark:text-brand-navy-light">
                 담임 {coachName}
               </span>
             )}
@@ -720,19 +724,19 @@ export default function AthleteDashboard({
 
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
             <div className="bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800 rounded-2xl px-3.5 py-2.5 text-center sm:text-left">
-              <div className="flex items-center justify-center sm:justify-start gap-1 text-[11px] font-semibold text-zinc-400">
-                <CalendarCheck size={12} className="text-emerald-500" />
+              <div className="flex items-center justify-center sm:justify-start gap-1 text-sm font-semibold text-zinc-400">
+                <CalendarCheck size={13} className="text-emerald-500" />
                 <span>이번 달 출석</span>
               </div>
               <p className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-50 mt-0.5">
                 {attendanceCount}
-                <span className="text-xs font-semibold text-zinc-400 ml-0.5">회</span>
+                <span className="text-sm font-semibold text-zinc-400 ml-0.5">회</span>
               </p>
             </div>
 
             <div className="bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800 rounded-2xl px-3.5 py-2.5 text-center sm:text-left">
-              <div className="flex items-center justify-center sm:justify-start gap-1 text-[11px] font-semibold text-zinc-400">
-                <BookOpen size={12} className="text-sky-500" />
+              <div className="flex items-center justify-center sm:justify-start gap-1 text-sm font-semibold text-zinc-400">
+                <BookOpen size={13} className="text-sky-500" />
                 <span>최근 분석일</span>
               </div>
               <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 mt-1 truncate">
@@ -760,20 +764,17 @@ export default function AthleteDashboard({
             onClick={() => router.push(`/analysis/${latestGoalAnalysis.id}`)}
             className="w-full text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] p-5 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all group cursor-pointer"
           >
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
-                목표 설정
-              </span>
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 leading-relaxed whitespace-pre-line flex-1">
+                {latestGoalAnalysis.goalContent}
+              </p>
               <ChevronRight
                 size={16}
-                className="text-zinc-400 group-hover:translate-x-0.5 transition-transform"
+                className="text-zinc-400 group-hover:translate-x-0.5 transition-transform shrink-0 mt-1"
               />
             </div>
-            <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 leading-relaxed whitespace-pre-line">
-              {latestGoalAnalysis.goalContent}
-            </p>
             <div className="flex justify-end mt-3">
-              <span className="text-xs font-semibold text-zinc-400">
+              <span className="text-sm font-semibold text-zinc-400">
                 {latestGoalAnalysis.dateLabel}
               </span>
             </div>
@@ -815,7 +816,7 @@ export default function AthleteDashboard({
                   <ChevronRight size={16} />
                 </button>
               </div>
-              <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed whitespace-pre-line">
+              <p className="text-sm sm:text-base font-normal text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line">
                 {activeAnalysis.playerContent || "작성된 선수 내용이 없습니다."}
               </p>
             </div>
@@ -823,86 +824,72 @@ export default function AthleteDashboard({
             {!isAthleteViewer && (
               <div className="space-y-3 pt-4 border-t border-zinc-100 dark:border-zinc-800">
                 <div>
-                  <div className="flex items-center justify-between gap-2 py-1">
-                    <button
-                      type="button"
-                      onClick={() => setShowCoachAnalysis((prev) => !prev)}
-                      className="flex-1 flex items-center justify-between cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 flex items-center justify-center shrink-0">
-                          <UserCheck size={14} />
-                        </div>
-                        <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
-                          코치 내용 ({activeAnalysis.dateLabel})
-                        </h4>
+                  <button
+                    type="button"
+                    onClick={() => setShowCoachAnalysis((prev) => !prev)}
+                    className="w-full flex items-center justify-between py-1 cursor-pointer group"
+                  >
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 flex items-center justify-center shrink-0">
+                        <UserCheck size={14} />
                       </div>
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-500 group-hover:text-brand-navy dark:text-zinc-400 dark:group-hover:text-white transition-colors">
-                        {showCoachAnalysis ? (
-                          <>
-                            접기 <ChevronUp size={14} />
-                          </>
-                        ) : (
-                          <>
-                            더보기 <ChevronDown size={14} />
-                          </>
-                        )}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => router.push(`/analysis/${activeAnalysis.id}`)}
-                      className="p-1 rounded-full text-zinc-400 hover:text-brand-navy hover:bg-zinc-100 dark:hover:text-white dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-                      aria-label="분석 상세 페이지로 이동"
-                    >
-                      <ChevronRight size={16} />
-                    </button>
-                  </div>
+                      <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
+                        코치 내용 ({activeAnalysis.dateLabel})
+                      </h4>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-sm font-semibold text-zinc-500 group-hover:text-brand-navy dark:text-zinc-400 dark:group-hover:text-white transition-colors">
+                      {showCoachAnalysis ? (
+                        <>
+                          접기 <ChevronUp size={14} />
+                        </>
+                      ) : (
+                        <>
+                          더보기 <ChevronDown size={14} />
+                        </>
+                      )}
+                    </span>
+                  </button>
                   {showCoachAnalysis && (
-                    <p className="mt-2.5 text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed whitespace-pre-line">
+                    <p
+                      onClick={() => router.push(`/analysis/${activeAnalysis.id}`)}
+                      className="mt-2.5 text-sm sm:text-base font-normal text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line cursor-pointer hover:opacity-80 transition-opacity"
+                    >
                       {activeAnalysis.coachContent || "작성된 코치 내용이 없습니다."}
                     </p>
                   )}
                 </div>
 
                 <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800">
-                  <div className="flex items-center justify-between gap-2 py-1">
-                    <button
-                      type="button"
-                      onClick={() => setShowTrainerAnalysis((prev) => !prev)}
-                      className="flex-1 flex items-center justify-between cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center shrink-0">
-                          <Activity size={14} />
-                        </div>
-                        <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
-                          트레이너 내용 ({activeAnalysis.dateLabel})
-                        </h4>
+                  <button
+                    type="button"
+                    onClick={() => setShowTrainerAnalysis((prev) => !prev)}
+                    className="w-full flex items-center justify-between py-1 cursor-pointer group"
+                  >
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center shrink-0">
+                        <Activity size={14} />
                       </div>
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-500 group-hover:text-brand-navy dark:text-zinc-400 dark:group-hover:text-white transition-colors">
-                        {showTrainerAnalysis ? (
-                          <>
-                            접기 <ChevronUp size={14} />
-                          </>
-                        ) : (
-                          <>
-                            더보기 <ChevronDown size={14} />
-                          </>
-                        )}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => router.push(`/analysis/${activeAnalysis.id}`)}
-                      className="p-1 rounded-full text-zinc-400 hover:text-brand-navy hover:bg-zinc-100 dark:hover:text-white dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
-                      aria-label="분석 상세 페이지로 이동"
-                    >
-                      <ChevronRight size={16} />
-                    </button>
-                  </div>
+                      <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
+                        트레이너 내용 ({activeAnalysis.dateLabel})
+                      </h4>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-sm font-semibold text-zinc-500 group-hover:text-brand-navy dark:text-zinc-400 dark:group-hover:text-white transition-colors">
+                      {showTrainerAnalysis ? (
+                        <>
+                          접기 <ChevronUp size={14} />
+                        </>
+                      ) : (
+                        <>
+                          더보기 <ChevronDown size={14} />
+                        </>
+                      )}
+                    </span>
+                  </button>
                   {showTrainerAnalysis && (
-                    <p className="mt-2.5 text-xs sm:text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed whitespace-pre-line">
+                    <p
+                      onClick={() => router.push(`/analysis/${activeAnalysis.id}`)}
+                      className="mt-2.5 text-sm sm:text-base font-normal text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line cursor-pointer hover:opacity-80 transition-opacity"
+                    >
                       {activeAnalysis.trainerContent || "작성된 트레이너 내용이 없습니다."}
                     </p>
                   )}
@@ -956,7 +943,7 @@ export default function AthleteDashboard({
                   {part.dateLabel && (
                     <span
                       className={cn(
-                        "text-[11px] font-semibold shrink-0",
+                        "text-sm font-semibold shrink-0",
                         part.isDefault
                           ? "px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400"
                           : "text-zinc-400"
@@ -967,7 +954,7 @@ export default function AthleteDashboard({
                   )}
                 </div>
 
-                <p className="pl-3 text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed whitespace-pre-line flex-1">
+                <p className="pl-3 text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed whitespace-pre-line flex-1">
                   {part.itemsText}
                 </p>
               </button>
@@ -993,7 +980,7 @@ export default function AthleteDashboard({
                 type="button"
                 onClick={() => setScoreCountFilter(cnt)}
                 className={cn(
-                  "px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer",
+                  "px-2.5 py-1 rounded-lg text-sm font-semibold transition-colors cursor-pointer",
                   scoreCountFilter === cnt
                     ? "bg-brand-navy text-white"
                     : "bg-white dark:bg-zinc-900 text-zinc-500 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800"
@@ -1015,7 +1002,7 @@ export default function AthleteDashboard({
               className="grid grid-cols-2 sm:grid-cols-4 gap-3 cursor-pointer group"
             >
               <div className="bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl p-3.5 border border-zinc-100 dark:border-zinc-800">
-                <p className="text-[11px] font-semibold text-zinc-400">평균 타수</p>
+                <p className="text-sm font-semibold text-zinc-400">평균 타수</p>
                 <div className="flex items-baseline justify-end gap-1.5 mt-1">
                   <span className="text-xl font-black text-zinc-900 dark:text-zinc-50">
                     {scoreMetrics.avgScore ?? "-"}
@@ -1023,7 +1010,7 @@ export default function AthleteDashboard({
                   {scoreMetrics.avgOverUnder !== null && (
                     <span
                       className={cn(
-                        "text-xs font-bold",
+                        "text-sm font-bold",
                         scoreMetrics.avgOverUnder <= 0 ? "text-rose-500" : "text-blue-500"
                       )}
                     >
@@ -1034,21 +1021,21 @@ export default function AthleteDashboard({
               </div>
 
               <div className="bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl p-3.5 border border-zinc-100 dark:border-zinc-800">
-                <p className="text-[11px] font-semibold text-zinc-400">페어웨이 안착률 (FIR)</p>
+                <p className="text-sm font-semibold text-zinc-400">페어웨이 안착률 (FIR)</p>
                 <p className="text-xl font-black text-zinc-900 dark:text-zinc-50 mt-1 text-right">
                   {scoreMetrics.firPct !== null ? `${scoreMetrics.firPct}%` : "-"}
                 </p>
               </div>
 
               <div className="bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl p-3.5 border border-zinc-100 dark:border-zinc-800">
-                <p className="text-[11px] font-semibold text-zinc-400">그린 적중률 (GIR)</p>
+                <p className="text-sm font-semibold text-zinc-400">그린 적중률 (GIR)</p>
                 <p className="text-xl font-black text-zinc-900 dark:text-zinc-50 mt-1 text-right">
                   {scoreMetrics.girPct !== null ? `${scoreMetrics.girPct}%` : "-"}
                 </p>
               </div>
 
               <div className="bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl p-3.5 border border-zinc-100 dark:border-zinc-800">
-                <p className="text-[11px] font-semibold text-zinc-400">평균 퍼트수</p>
+                <p className="text-sm font-semibold text-zinc-400">평균 퍼트수</p>
                 <p className="text-xl font-black text-zinc-900 dark:text-zinc-50 mt-1 text-right">
                   {scoreMetrics.avgPutts !== null ? `${scoreMetrics.avgPutts}개` : "-"}
                 </p>
@@ -1062,7 +1049,7 @@ export default function AthleteDashboard({
                     key={r.id}
                     type="button"
                     onClick={() => router.push(`/scores/${r.id}`)}
-                    className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-brand-navy hover:text-white transition-colors cursor-pointer"
+                    className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-sm font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-brand-navy hover:text-white transition-colors cursor-pointer"
                   >
                     {formatShortDate(r.round_date)}
                     {r.total_score != null ? ` (${r.total_score}타)` : ""}
@@ -1072,7 +1059,7 @@ export default function AthleteDashboard({
               <button
                 type="button"
                 onClick={() => setIsScoreModalOpen(true)}
-                className="shrink-0 self-end sm:self-auto inline-flex items-center gap-1 text-xs font-bold text-brand-navy dark:text-brand-navy-light hover:underline cursor-pointer whitespace-nowrap"
+                className="shrink-0 self-end sm:self-auto inline-flex items-center gap-1 text-sm font-bold text-brand-navy dark:text-brand-navy-light hover:underline cursor-pointer whitespace-nowrap"
               >
                 <BarChart3 size={14} />
                 최근 라운드 상세 모달 열기
@@ -1111,15 +1098,15 @@ export default function AthleteDashboard({
             </div>
             {nextAnalysisSchedule ? (
               <div className="pl-5">
-                <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
+                <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50">
                   {formatDateTimeKst(nextAnalysisSchedule.startTime)}
                 </p>
-                <p className="text-xs text-zinc-500 mt-1 text-right">
+                <p className="text-sm text-zinc-500 mt-1 text-right">
                   담당: {nextAnalysisSchedule.creatorName}
                 </p>
               </div>
             ) : (
-              <p className="text-xs text-zinc-400 py-1">예정된 분석 예약이 없습니다.</p>
+              <p className="pl-5 text-sm text-zinc-400 py-1">예정된 분석 예약이 없습니다.</p>
             )}
           </button>
 
@@ -1139,24 +1126,24 @@ export default function AthleteDashboard({
             )}
           >
             <div className="flex items-center justify-between mb-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400">
+              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-indigo-600 dark:text-indigo-400">
                 <MessageSquare size={14} />
                 최근 선수 상담
               </span>
               {latestAthleteConsultation && <ChevronRight size={15} className="text-zinc-400" />}
             </div>
             {latestAthleteConsultation ? (
-              <div>
-                <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50 truncate">
+              <div className="pl-5">
+                <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 truncate">
                   {latestAthleteConsultation.title}
                 </p>
-                <p className="text-xs text-zinc-500 mt-1">
+                <p className="text-sm text-zinc-500 mt-1">
                   {formatShortDate(latestAthleteConsultation.date)} ·{" "}
                   {latestAthleteConsultation.coachName}
                 </p>
               </div>
             ) : (
-              <p className="text-xs text-zinc-400 py-1">등록된 선수 상담 기록이 없습니다.</p>
+              <p className="pl-5 text-sm text-zinc-400 py-1">등록된 선수 상담 기록이 없습니다.</p>
             )}
           </button>
 
@@ -1176,39 +1163,39 @@ export default function AthleteDashboard({
             )}
           >
             <div className="flex items-center justify-between mb-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-purple-600 dark:text-purple-400">
+              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-purple-600 dark:text-purple-400">
                 <MessageSquare size={14} />
                 최근 학부모 상담
               </span>
               {latestParentConsultation && <ChevronRight size={15} className="text-zinc-400" />}
             </div>
             {latestParentConsultation ? (
-              <div>
-                <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50 truncate">
+              <div className="pl-5">
+                <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 truncate">
                   {latestParentConsultation.title}
                 </p>
-                <p className="text-xs text-zinc-500 mt-1">
+                <p className="text-sm text-zinc-500 mt-1">
                   {formatShortDate(latestParentConsultation.date)} ·{" "}
                   {latestParentConsultation.coachName}
                 </p>
               </div>
             ) : (
-              <p className="text-xs text-zinc-400 py-1">등록된 학부모 상담 기록이 없습니다.</p>
+              <p className="pl-5 text-sm text-zinc-400 py-1">등록된 학부모 상담 기록이 없습니다.</p>
             )}
           </button>
 
           {/* 이전 대회 결과 */}
           <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-amber-600 dark:text-amber-400 mb-2">
+            <div className="flex items-center gap-1.5 text-sm font-bold text-amber-600 dark:text-amber-400 mb-2">
               <Trophy size={14} />
               이전 대회 결과
             </div>
             {pastTournament ? (
-              <div>
-                <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50 truncate">
+              <div className="pl-5">
+                <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 truncate">
                   {pastTournament.name}
                 </p>
-                <p className="text-xs text-zinc-500 mt-1">
+                <p className="text-sm text-zinc-500 mt-1">
                   {pastTournament.date}
                   {pastTournament.score || pastTournament.rank
                     ? ` · ${[pastTournament.score, pastTournament.rank].filter(Boolean).join(" / ")}`
@@ -1216,35 +1203,35 @@ export default function AthleteDashboard({
                 </p>
               </div>
             ) : (
-              <p className="text-xs text-zinc-400 py-1">이전 대회 기록이 없습니다.</p>
+              <p className="pl-5 text-sm text-zinc-400 py-1">이전 대회 기록이 없습니다.</p>
             )}
           </div>
 
           {/* 다음 대회 일정 */}
           <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm">
             <div className="flex items-center justify-between mb-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-600 dark:text-emerald-400">
                 <Calendar size={14} />
                 다음 대회 일정
               </span>
               {nextTournament && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/30 dark:text-brand-navy-light">
+                <span className="px-2 py-0.5 rounded-full text-sm font-bold bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/30 dark:text-brand-navy-light">
                   {nextTournament.dDayLabel}
                 </span>
               )}
             </div>
             {nextTournament ? (
-              <div>
-                <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50 truncate">
+              <div className="pl-5">
+                <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 truncate">
                   {nextTournament.name}
                 </p>
-                <p className="text-xs text-zinc-500 mt-1 truncate">
+                <p className="text-sm text-zinc-500 mt-1 truncate">
                   {nextTournament.date}
                   {nextTournament.venue ? ` · ${nextTournament.venue}` : ""}
                 </p>
               </div>
             ) : (
-              <p className="text-xs text-zinc-400 py-1">예정된 다음 대회가 없습니다.</p>
+              <p className="pl-5 text-sm text-zinc-400 py-1">예정된 다음 대회가 없습니다.</p>
             )}
           </div>
         </div>

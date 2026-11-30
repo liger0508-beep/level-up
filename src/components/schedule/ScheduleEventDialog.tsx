@@ -2,8 +2,8 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import { format } from "date-fns";
-import { X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { X, Calendar } from "lucide-react";
+import { cn, getKstDateStr } from "@/lib/utils";
 import type { ScheduleEvent } from "./ScheduleCalendar";
 import { DatePickerInput } from "@/components/ui/DatePickerInput";
 import { AthleteSearch } from "@/components/ui/AthleteSearch";
@@ -97,8 +97,71 @@ export function ScheduleEventDialog({
     const [isSelectingRangeEnd, setIsSelectingRangeEnd] = useState(false);
     const [useCustomTime, setUseCustomTime] = useState(false);
     const [athleteAnalysisCount, setAthleteAnalysisCount] = useState<number>(0);
+    const [upcomingPlayerSchedules, setUpcomingPlayerSchedules] = useState<
+        { id: string; startTime: string; endTime?: string; title: string; coachName: string; playerName: string }[]
+    >([]);
+    const [loadingUpcoming, setLoadingUpcoming] = useState(false);
 
     const canUseCustomTime = currentRole !== "athlete" && currentRole !== "parent";
+
+    useEffect(() => {
+        if (!isOpen || eventType !== "analysis" || participants.length === 0) {
+            setUpcomingPlayerSchedules([]);
+            return;
+        }
+        let cancelled = false;
+        async function fetchUpcoming() {
+            setLoadingUpcoming(true);
+            try {
+                const supabase = createClient();
+                const { data: userRows } = await supabase
+                    .from("users")
+                    .select("id, name")
+                    .in("name", participants);
+
+                if (cancelled || !userRows || userRows.length === 0) {
+                    if (!cancelled) setUpcomingPlayerSchedules([]);
+                    return;
+                }
+
+                const nameById: Record<string, string> = {};
+                userRows.forEach((u: any) => {
+                    nameById[u.id] = u.name;
+                });
+
+                const todayKst = getKstDateStr();
+                const { data: schRows } = await supabase
+                    .from("schedules")
+                    .select("id, user_id, title, start_time, end_time, status, creator:users!schedules_creator_id_fkey(name)")
+                    .in("user_id", userRows.map((u: any) => u.id))
+                    .gte("start_time", `${todayKst}T00:00:00+09:00`)
+                    .order("start_time", { ascending: true })
+                    .limit(15);
+
+                if (cancelled) return;
+                const activeRows = (schRows || [])
+                    .filter((s: any) => s.status !== "cancelled")
+                    .map((s: any) => ({
+                        id: s.id,
+                        startTime: s.start_time,
+                        endTime: s.end_time,
+                        title: s.title || "예약",
+                        coachName: (s.creator as any)?.name || "-",
+                        playerName: nameById[s.user_id] || "",
+                    }));
+                setUpcomingPlayerSchedules(activeRows);
+            } catch (err) {
+                console.error("Failed to fetch upcoming player schedules:", err);
+                if (!cancelled) setUpcomingPlayerSchedules([]);
+            } finally {
+                if (!cancelled) setLoadingUpcoming(false);
+            }
+        }
+        fetchUpcoming();
+        return () => {
+            cancelled = true;
+        };
+    }, [isOpen, eventType, participants]);
 
     useEffect(() => {
         const fetchCoaches = async () => {
@@ -620,8 +683,13 @@ export function ScheduleEventDialog({
                                                 setUseCustomTime((prev) => {
                                                     const next = !prev;
                                                     if (next) {
-                                                        if (!startSlot) setStartSlot("09:00");
-                                                        if (!endSlot) setEndSlot(startSlot ? endSlot || "09:50" : "09:50");
+                                                        const initStart = startSlot || "09:00";
+                                                        if (!startSlot) setStartSlot(initStart);
+                                                        if (!endSlot) {
+                                                            const [hStr, mStr] = initStart.split(":");
+                                                            const nextH = Math.min(23, (parseInt(hStr, 10) || 0) + 1);
+                                                            setEndSlot(`${String(nextH).padStart(2, "0")}:${mStr || "00"}`);
+                                                        }
                                                         setIsSelectingRangeEnd(false);
                                                     }
                                                     return next;
@@ -641,37 +709,104 @@ export function ScheduleEventDialog({
                             </div>
 
                             {canUseCustomTime && useCustomTime ? (
-                                <div className="space-y-2 mb-2">
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <div>
-                                            <label className="block text-[11px] font-semibold text-zinc-400 mb-1">
-                                                시작 시간
-                                            </label>
-                                            <input
-                                                type="time"
-                                                value={startSlot || ""}
-                                                onChange={(e) => setStartSlot(e.target.value || null)}
-                                                className="w-full py-2 px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-sm font-semibold text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40"
-                                            />
+                                (() => {
+                                    const CUSTOM_HOURS = Array.from({ length: 18 }, (_, i) => String(i + 6).padStart(2, "0"));
+                                    const CUSTOM_MINUTES = ["00", "15", "30", "45"];
+                                    const [sHour, sMin] = (startSlot || "09:00").split(":");
+                                    const [eHour, eMin] = (endSlot || "10:00").split(":");
+
+                                    const updateStartAndDefaultEnd = (h: string, m: string) => {
+                                        const nextStart = `${h}:${m}`;
+                                        setStartSlot(nextStart);
+                                        const nextEndH = Math.min(23, (parseInt(h, 10) || 0) + 1);
+                                        setEndSlot(`${String(nextEndH).padStart(2, "0")}:${m}`);
+                                    };
+
+                                    return (
+                                        <div className="space-y-3 mb-2">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                {/* 시작 시간 */}
+                                                <div className="p-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50/70 dark:bg-zinc-800/40 space-y-2">
+                                                    <label className="block text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                                                        시작 시간
+                                                    </label>
+                                                    <div className="flex items-center gap-2">
+                                                        <select
+                                                            value={sHour}
+                                                            onChange={(e) => updateStartAndDefaultEnd(e.target.value, sMin || "00")}
+                                                            className="py-1.5 px-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 cursor-pointer shrink-0"
+                                                        >
+                                                            {CUSTOM_HOURS.map((h) => (
+                                                                <option key={h} value={h}>
+                                                                    {h}시
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                        <div className="grid grid-cols-4 gap-1 flex-1">
+                                                            {CUSTOM_MINUTES.map((m) => (
+                                                                <button
+                                                                    key={m}
+                                                                    type="button"
+                                                                    onClick={() => updateStartAndDefaultEnd(sHour || "09", m)}
+                                                                    className={cn(
+                                                                        "py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer",
+                                                                        sMin === m
+                                                                            ? "bg-brand-navy text-white border-brand-navy shadow-xs"
+                                                                            : "bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+                                                                    )}
+                                                                >
+                                                                    {m}분
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* 종료 시간 */}
+                                                <div className="p-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50/70 dark:bg-zinc-800/40 space-y-2">
+                                                    <label className="block text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                                                        종료 시간 (기본 +1시간)
+                                                    </label>
+                                                    <div className="flex items-center gap-2">
+                                                        <select
+                                                            value={eHour}
+                                                            onChange={(e) => setEndSlot(`${e.target.value}:${eMin || "00"}`)}
+                                                            className="py-1.5 px-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 cursor-pointer shrink-0"
+                                                        >
+                                                            {CUSTOM_HOURS.map((h) => (
+                                                                <option key={h} value={h}>
+                                                                    {h}시
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                        <div className="grid grid-cols-4 gap-1 flex-1">
+                                                            {CUSTOM_MINUTES.map((m) => (
+                                                                <button
+                                                                    key={m}
+                                                                    type="button"
+                                                                    onClick={() => setEndSlot(`${eHour || "10"}:${m}`)}
+                                                                    className={cn(
+                                                                        "py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer",
+                                                                        eMin === m
+                                                                            ? "bg-brand-navy text-white border-brand-navy shadow-xs"
+                                                                            : "bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+                                                                    )}
+                                                                >
+                                                                    {m}분
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            {isInvalidCustomRange && (
+                                                <p className="text-xs font-medium text-red-500">
+                                                    종료 시간은 시작 시간보다 뒤여야 합니다.
+                                                </p>
+                                            )}
                                         </div>
-                                        <div>
-                                            <label className="block text-[11px] font-semibold text-zinc-400 mb-1">
-                                                종료 시간
-                                            </label>
-                                            <input
-                                                type="time"
-                                                value={endSlot || ""}
-                                                onChange={(e) => setEndSlot(e.target.value || null)}
-                                                className="w-full py-2 px-3 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-sm font-semibold text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40"
-                                            />
-                                        </div>
-                                    </div>
-                                    {isInvalidCustomRange && (
-                                        <p className="text-xs font-medium text-red-500">
-                                            종료 시간은 시작 시간보다 뒤여야 합니다.
-                                        </p>
-                                    )}
-                                </div>
+                                    );
+                                })()
                             ) : (
                                 <div className={cn(
                                     "grid gap-2 mb-2",
@@ -743,6 +878,64 @@ export function ScheduleEventDialog({
                                 <span>선택: <strong className="text-zinc-700 dark:text-zinc-200">{timeLabel}</strong></span>
                             </div>
                         </div>
+
+                        {/* 6. Selected athlete upcoming schedules (for analysis type) */}
+                        {eventType === "analysis" && participants.length > 0 && (
+                            <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-3.5 space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-200">
+                                        <Calendar size={13} className="text-brand-navy dark:text-brand-navy-light" />
+                                        오늘 이후 기존 예약
+                                    </span>
+                                    <span className="text-[11px] font-semibold text-zinc-400">
+                                        {loadingUpcoming ? "조회 중..." : `${upcomingPlayerSchedules.length}건`}
+                                    </span>
+                                </div>
+
+                                {!loadingUpcoming && upcomingPlayerSchedules.length === 0 ? (
+                                    <p className="text-xs text-zinc-400 py-1">
+                                        오늘 이후 등록된 예약이 없습니다.
+                                    </p>
+                                ) : (
+                                    <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                                        {upcomingPlayerSchedules.map((item) => {
+                                            const startD = new Date(item.startTime);
+                                            const kstStart = new Date(startD.toLocaleString("en-US", { timeZone: "Asia/Seoul" }));
+                                            const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
+                                            const dateStr = Number.isNaN(kstStart.getTime())
+                                                ? item.startTime.slice(0, 16)
+                                                : `${kstStart.getMonth() + 1}월 ${kstStart.getDate()}일(${weekdays[kstStart.getDay()]}) ${String(kstStart.getHours()).padStart(2, "0")}:${String(kstStart.getMinutes()).padStart(2, "0")}`;
+                                            let endTimeStr = "";
+                                            if (item.endTime) {
+                                                const endD = new Date(item.endTime);
+                                                const kstEnd = new Date(endD.toLocaleString("en-US", { timeZone: "Asia/Seoul" }));
+                                                if (!Number.isNaN(kstEnd.getTime())) {
+                                                    endTimeStr = ` ~ ${String(kstEnd.getHours()).padStart(2, "0")}:${String(kstEnd.getMinutes()).padStart(2, "0")}`;
+                                                }
+                                            }
+                                            return (
+                                                <div
+                                                    key={item.id}
+                                                    className="flex items-center justify-between gap-2 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/80 rounded-xl px-3 py-2 text-xs"
+                                                >
+                                                    <div className="min-w-0">
+                                                        <p className="font-bold text-zinc-800 dark:text-zinc-100 truncate">
+                                                            {dateStr}{endTimeStr}
+                                                        </p>
+                                                        <p className="text-[11px] text-zinc-500 truncate mt-0.5">
+                                                            {item.title}
+                                                        </p>
+                                                    </div>
+                                                    <span className="text-[11px] font-semibold text-zinc-400 shrink-0">
+                                                        {item.coachName}
+                                                    </span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+                        )}
 
                     </div>
 

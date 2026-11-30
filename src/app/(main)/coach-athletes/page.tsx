@@ -156,7 +156,7 @@ export default function CoachAthletesPage() {
 
   const [selectedCoachId, setSelectedCoachId] = useState<string>("");
   const [currentUserRole, setCurrentUserRole] = useState<string | null>(null);
-  const [selectedAthleteId, setSelectedAthleteId] = useState<string>("all");
+  const [selectedAthleteId, setSelectedAthleteId] = useState<string>("");
   const [viewMode, setViewMode] = useState<"dashboard" | "activities">("dashboard");
   const [selectedKind, setSelectedKind] = useState<ActivityKind | "all">("all");
   const [activities, setActivities] = useState<ActivityItem[]>([]);
@@ -240,31 +240,37 @@ export default function CoachAthletesPage() {
       .sort((a, b) => a.name.localeCompare(b.name, "ko"));
   }, [selectedCoachId, assignments, athletesMap]);
 
-  // Reset athlete filter when coach changes
+  // Select the first assigned athlete when coach changes or athletes load
   useEffect(() => {
-    setSelectedAthleteId("all");
-  }, [selectedCoachId]);
+    if (assignedAthletes.length > 0) {
+      setSelectedAthleteId((prev) =>
+        assignedAthletes.some((a) => a.id === prev) ? prev : assignedAthletes[0].id
+      );
+    } else {
+      setSelectedAthleteId("");
+    }
+  }, [selectedCoachId, assignedAthletes]);
 
-  // Default to dashboard view whenever an individual athlete is selected
+  // Default to dashboard view whenever an athlete is selected
   useEffect(() => {
-    if (selectedAthleteId !== "all") {
+    if (selectedAthleteId) {
       setViewMode("dashboard");
     }
   }, [selectedAthleteId]);
 
   const targetAthleteIds = useMemo(() => {
-    if (selectedAthleteId !== "all") {
+    if (selectedAthleteId) {
       return assignedAthletes.some((a) => a.id === selectedAthleteId)
         ? [selectedAthleteId]
         : [];
     }
-    return assignedAthletes.map((a) => a.id);
+    return [];
   }, [assignedAthletes, selectedAthleteId]);
 
   // Fetch all recent activities for targetAthleteIds (only when viewing activities)
   useEffect(() => {
     if (initLoading) return;
-    if (selectedAthleteId !== "all" && viewMode === "dashboard") {
+    if (selectedAthleteId && viewMode === "dashboard") {
       return;
     }
     if (targetAthleteIds.length === 0) {
@@ -508,18 +514,6 @@ export default function CoachAthletesPage() {
 
           {/* 2. Assigned Athletes Selection Pills */}
           <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1">
-            <button
-              type="button"
-              onClick={() => setSelectedAthleteId("all")}
-              className={cn(
-                "shrink-0 px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-all shadow-sm active:scale-95 border cursor-pointer",
-                selectedAthleteId === "all"
-                  ? "bg-brand-navy border-brand-navy text-white"
-                  : "bg-white border-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-300 hover:bg-zinc-50"
-              )}
-            >
-              전체 ({assignedAthletes.length}명)
-            </button>
             {assignedAthletes.map((athlete) => {
               const active = selectedAthleteId === athlete.id;
               return (
@@ -546,147 +540,16 @@ export default function CoachAthletesPage() {
           </div>
         </div>
 
-        {/* 3. View Mode Toggle (when individual athlete selected) & Content */}
-        {selectedAthleteId !== "all" && athletesMap[selectedAthleteId] && (
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <div className="inline-flex items-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-1 shadow-sm">
-              <button
-                type="button"
-                onClick={() => setViewMode("dashboard")}
-                className={cn(
-                  "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer",
-                  viewMode === "dashboard"
-                    ? "bg-brand-navy text-white shadow-sm"
-                    : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
-                )}
-              >
-                <LayoutDashboard size={14} />
-                대시보드
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("activities")}
-                className={cn(
-                  "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer",
-                  viewMode === "activities"
-                    ? "bg-brand-navy text-white shadow-sm"
-                    : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
-                )}
-              >
-                <List size={14} />
-                활동 내역
-              </button>
-            </div>
-          </div>
-        )}
-
-        {selectedAthleteId !== "all" &&
-        athletesMap[selectedAthleteId] &&
-        viewMode === "dashboard" ? (
+        {/* 3. Dashboard Content */}
+        {selectedAthleteId && athletesMap[selectedAthleteId] ? (
           <AthleteDashboard
             athlete={athletesMap[selectedAthleteId]}
             coachName={coaches.find((c) => c.id === selectedCoachId)?.name}
             userRole={currentUserRole}
           />
         ) : (
-        <div className="space-y-3 pt-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-            <div className="flex items-baseline gap-2">
-              <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
-                조회 결과
-              </h2>
-              <span className="text-xs font-semibold text-zinc-400">
-                {visibleActivities.length}건
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1 overflow-x-auto scrollbar-hide">
-              <button
-                type="button"
-                onClick={() => setSelectedKind("all")}
-                className={cn(
-                  "px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
-                  selectedKind === "all"
-                    ? "bg-brand-navy text-white"
-                    : "bg-white dark:bg-zinc-900 text-zinc-500 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100"
-                )}
-              >
-                전체
-              </button>
-              {(Object.keys(KIND_META) as ActivityKind[]).map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  onClick={() => setSelectedKind(kind)}
-                  className={cn(
-                    "px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
-                    selectedKind === kind
-                      ? "bg-brand-navy text-white"
-                      : "bg-white dark:bg-zinc-900 text-zinc-500 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100"
-                  )}
-                >
-                  {KIND_META[kind].label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 4. Activity Cards */}
-          {feedLoading ? (
-            <div className="py-16 flex items-center justify-center">
-              <div className="w-7 h-7 border-2 border-brand-navy border-t-transparent rounded-full animate-spin" />
-            </div>
-          ) : visibleActivities.length === 0 ? (
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2.5rem] py-14 text-center text-sm text-zinc-400">
-              최근 업데이트된 활동 내역이 없습니다.
-            </div>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {visibleActivities.map((item) => {
-                const meta = KIND_META[item.kind];
-                const Icon = meta.icon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => router.push(item.href)}
-                    className="w-full text-left bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all group cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div
-                          className={cn(
-                            "w-8 h-8 rounded-full flex items-center justify-center shrink-0",
-                            meta.iconBg,
-                            meta.iconColor
-                          )}
-                        >
-                          <Icon size={16} />
-                        </div>
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-[12px] font-black text-brand-navy dark:text-brand-navy-light shrink-0">
-                            {item.kindLabel}
-                          </span>
-                          <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate">
-                            {item.title}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-end justify-between mt-3 relative">
-                      <span className="text-[11px] font-bold text-zinc-400 shrink-0 mb-0.5 pl-[40px]">
-                        {item.dateLabel} <span className="opacity-40 font-normal mx-0.5">|</span> {item.actorName}
-                      </span>
-                      <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate mr-2">
-                        {item.athleteName}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2.5rem] py-14 text-center text-sm text-zinc-400">
+          배정된 활성 선수가 없습니다.
         </div>
         )}
       </main>
