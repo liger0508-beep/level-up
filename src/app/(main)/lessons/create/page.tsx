@@ -16,7 +16,7 @@ import { TopicPickerSheet } from "@/components/ui/TopicPickerSheet";
 import { AthleteSearch } from "@/components/ui/AthleteSearch";
 import { createClient } from "@/lib/supabase/client";
 import { LessonTemplate, fetchLessonTemplates } from "@/lib/lesson-template-sync";
-import { fetchRecentLessonsByPlayer, fetchAllLessonsByPlayer, saveLessonRecord, LessonRecord } from "@/lib/lesson-sync";
+import { fetchRecentLessonsByPlayer, fetchAllLessonsByPlayer, saveLessonRecord, fetchServerKstNow, LessonRecord } from "@/lib/lesson-sync";
 import { LessonHistoryModal } from "@/components/lesson/LessonHistoryModal";
 import { LinkedLessonCard } from "@/components/training-plan/LinkedLessonCard";
 import { LinkedJournalCard } from "@/components/training-plan/LinkedJournalCard";
@@ -606,14 +606,11 @@ function CreateLessonContent() {
                 ...materialUploadedUrls.map(url => `material:${url}`)
             ];
 
-            const now = new Date();
-            const currentHour = now.getHours().toString().padStart(2, '0');
-            const currentMinute = now.getMinutes().toString().padStart(2, '0');
-            const currentTime = `${currentHour}:${currentMinute}`;
+            const { kstDate, kstTime } = await fetchServerKstNow();
 
-            const finalDate = isTimeModified ? lessonDate : formatLocalDate(now);
-            const finalStartTime = isTimeModified ? (startSlot || currentTime) : currentTime;
-            const finalEndTime = isTimeModified ? (endSlot || currentTime) : currentTime;
+            const finalDate = isTimeModified ? lessonDate : kstDate;
+            const finalStartTime = isTimeModified ? (startSlot || kstTime) : kstTime;
+            const finalEndTime = isTimeModified ? (endSlot || kstTime) : kstTime;
 
             for (const player of selectedPlayers) {
                 // Prepend training type to title

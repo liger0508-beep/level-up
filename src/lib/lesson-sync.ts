@@ -248,6 +248,30 @@ export async function fetchRecentScorecard(playerName: string): Promise<any | nu
     }
 }
 
+export async function fetchServerKstNow(): Promise<{ kstDate: string; kstTime: string }> {
+    try {
+        const res = await fetch("/api/server-time", { cache: "no-store" });
+        if (res.ok) {
+            const data = await res.json();
+            if (data?.kstDate && data?.kstTime) {
+                return { kstDate: data.kstDate, kstTime: data.kstTime };
+            }
+        }
+    } catch {
+        // Fallback below
+    }
+    const now = new Date();
+    return {
+        kstDate: now.toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }),
+        kstTime: now.toLocaleTimeString("en-GB", {
+            timeZone: "Asia/Seoul",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+        }),
+    };
+}
+
 export async function saveLessonRecord(record: {
     playerName: string;
     coachName: string;
@@ -274,10 +298,10 @@ export async function saveLessonRecord(record: {
 
         if (userRes.error || !userRes.data) throw new Error("Player not found: " + record.playerName);
 
-        // 2. Create timestamp
+        // 2. Create timestamp (always interpret date & startTime in KST +09:00)
         let createdAt = new Date().toISOString();
         if (record.date && record.startTime) {
-            createdAt = new Date(`${record.date}T${record.startTime}:00`).toISOString();
+            createdAt = new Date(`${record.date}T${record.startTime}:00+09:00`).toISOString();
         }
 
         // 3. Insert

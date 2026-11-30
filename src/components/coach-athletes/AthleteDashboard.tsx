@@ -14,6 +14,7 @@ import {
   Flag,
   Calendar,
   MessageSquare,
+  MessageSquarePlus,
   ChevronRight,
   ChevronDown,
   ChevronUp,
@@ -27,7 +28,16 @@ import { cn, getKstDateStr } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { getStoredTournaments, Tournament } from "@/lib/tournament-sync";
 import { calculateScorecardAnalysis, HoleAnalysis } from "@/lib/score-calculations";
+import { fetchPlansByAthlete, getPlainText as getPlanPlainText } from "@/lib/plan-sync";
+import { fetchJournalsByAthlete } from "@/lib/journal-sync";
 import ReferenceDataModal from "@/components/lesson/ReferenceDataModal";
+import FeedbackHistoryTimeline from "@/components/lesson-feedback/FeedbackHistoryTimeline";
+import FeedbackComposerModal from "@/components/lesson-feedback/FeedbackComposerModal";
+import {
+  fetchLessonFeedbacks,
+  markLessonFeedbacksRead,
+  LessonFeedbackComment,
+} from "@/lib/lesson-feedback-sync";
 
 export interface DashboardAthlete {
   id: string;
@@ -299,6 +309,14 @@ export default function AthleteDashboard({
   const [scoreCountFilter, setScoreCountFilter] = useState<1 | 3 | 5>(3);
   const [isScoreModalOpen, setIsScoreModalOpen] = useState(false);
 
+  const [dashboardTab, setDashboardTab] = useState<"dashboard" | "history">("dashboard");
+  const [feedbackComments, setFeedbackComments] = useState<LessonFeedbackComment[]>([]);
+  const [feedbackNeedsMigration, setFeedbackNeedsMigration] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [lastSeenFeedbackAt, setLastSeenFeedbackAt] = useState<string>("");
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [composerAnalysisId, setComposerAnalysisId] = useState<string | null>(null);
+
   const [nextAnalysisSchedule, setNextAnalysisSchedule] = useState<{
     startTime: string;
     creatorName: string;
@@ -328,6 +346,38 @@ export default function AthleteDashboard({
     dDayLabel: string;
     venue?: string;
   } | null>(null);
+  const [latestLessonItem, setLatestLessonItem] = useState<{
+    id: string;
+    title: string;
+    date: string;
+    coachName: string;
+  } | null>(null);
+  const [latestTrainingItem, setLatestTrainingItem] = useState<{
+    id: string;
+    title: string;
+    date: string;
+    coachName: string;
+  } | null>(null);
+  const [latestPlanItem, setLatestPlanItem] = useState<{
+    id: string;
+    title: string;
+    preview: string;
+    date: string;
+    href: string;
+  } | null>(null);
+  const [latestJournalItem, setLatestJournalItem] = useState<{
+    id: string;
+    title: string;
+    preview: string;
+    date: string;
+    href: string;
+  } | null>(null);
+  const [latestChallengeItem, setLatestChallengeItem] = useState<{
+    id: string;
+    title: string;
+    date: string;
+    score?: number | null;
+  } | null>(null);
 
   const todayKst = useMemo(() => getKstDateStr(), []);
   const currentMonth = todayKst.slice(0, 7);
@@ -346,6 +396,8 @@ export default function AthleteDashboard({
       setShowTrainerAnalysis(false);
       try {
         const [
+          authRes,
+          feedbackRes,
           { data: attData },
           { data: analysisData },
           { data: scorecardRows },
@@ -353,7 +405,17 @@ export default function AthleteDashboard({
           { data: consultationData },
           { data: tourResultData },
           allTournaments,
+          { data: latestLessonRows },
+          { data: latestTrainingRows },
+          { data: latestChallengeRows },
+          athletePlans,
+          athleteJournals,
         ] = await Promise.all([
+          supabase.auth.getUser(),
+          fetchLessonFeedbacks({ athleteId: athlete.id }).catch(() => ({
+            comments: [],
+            needsMigration: false,
+          })),
           supabase
             .from("attendance")
             .select("id, date")
@@ -396,9 +458,42 @@ export default function AthleteDashboard({
             .order("round_date", { ascending: false })
             .limit(10),
           getStoredTournaments(),
+          supabase
+            .from("records")
+            .select("id, category, title, created_at, coach:users!records_coach_id_fkey(name)")
+            .eq("user_id", athlete.id)
+            .eq("type", "lesson")
+            .order("created_at", { ascending: false })
+            .limit(1),
+          supabase
+            .from("records")
+            .select("id, category, title, created_at, coach:users!records_coach_id_fkey(name)")
+            .eq("user_id", athlete.id)
+            .eq("type", "training")
+            .order("created_at", { ascending: false })
+            .limit(1),
+          supabase
+            .from("test_sessions")
+            .select("id, category, title, total_score, created_at")
+            .eq("user_id", athlete.id)
+            .order("created_at", { ascending: false })
+            .limit(1),
+          fetchPlansByAthlete(athlete.name).catch(() => []),
+          fetchJournalsByAthlete(athlete.name).catch(() => []),
         ]);
 
         if (cancelled) return;
+
+        setCurrentUserId(authRes?.data?.user?.id || null);
+        setFeedbackComments(feedbackRes.comments || []);
+        setFeedbackNeedsMigration(Boolean(feedbackRes.needsMigration));
+        try {
+          setLastSeenFeedbackAt(
+            localStorage.getItem(`lesson_feedback_seen_${athlete.id}`) || ""
+          );
+        } catch {
+          setLastSeenFeedbackAt("");
+        }
 
         // 1. Attendance count (unique dates this month)
         const uniqueAttDates = new Set((attData || []).map((a: any) => a.date).filter(Boolean));
@@ -617,6 +712,71 @@ export default function AthleteDashboard({
         if (!cancelled) {
           setScorecards(completed18HoleScorecards);
         }
+
+        // 9. Additional Activity Items (레슨 / 훈련 / 훈련 계획 / 훈련 일지 / 챌린지)
+        const lRow = (latestLessonRows || [])[0];
+        setLatestLessonItem(
+          lRow
+            ? {
+                id: lRow.id,
+                title: lRow.category
+                  ? `${String(lRow.category).toUpperCase()}${lRow.title && lRow.title !== athlete.name ? ` · ${lRow.title}` : ""}`
+                  : lRow.title || "레슨",
+                date: formatShortDate(lRow.created_at),
+                coachName: (lRow.coach as any)?.name || "-",
+              }
+            : null
+        );
+
+        const tRow = (latestTrainingRows || [])[0];
+        setLatestTrainingItem(
+          tRow
+            ? {
+                id: tRow.id,
+                title: tRow.title || (tRow.category ? `${String(tRow.category).toUpperCase()} 훈련` : "훈련"),
+                date: formatShortDate(tRow.created_at),
+                coachName: (tRow.coach as any)?.name || "-",
+              }
+            : null
+        );
+
+        const cRow = (latestChallengeRows || [])[0];
+        setLatestChallengeItem(
+          cRow
+            ? {
+                id: cRow.id,
+                title: cRow.title || cRow.category || "챌린지",
+                date: formatShortDate(cRow.created_at),
+                score: cRow.total_score,
+              }
+            : null
+        );
+
+        const pRow = (athletePlans || [])[0];
+        setLatestPlanItem(
+          pRow
+            ? {
+                id: pRow.id,
+                title: pRow.title || "훈련 계획",
+                preview: getPlanPlainText(pRow.content || "").replace(/\s+/g, " ").trim(),
+                date: formatShortDate(pRow.date || pRow.createdAt),
+                href: pRow.type === "field" ? `/scores/field-notes/${pRow.id}` : `/admin/training-plan/${pRow.id}`,
+              }
+            : null
+        );
+
+        const jRow = (athleteJournals || [])[0];
+        setLatestJournalItem(
+          jRow
+            ? {
+                id: jRow.id,
+                title: jRow.title || "훈련 일지",
+                preview: getPlanPlainText(jRow.content || "").replace(/\s+/g, " ").trim(),
+                date: formatShortDate(jRow.date),
+                href: jRow.type === "field" ? `/scores/field-notes/${jRow.id}` : `/admin/training-journal/${jRow.id}`,
+              }
+            : null
+        );
       } catch (err) {
         console.error("Failed to load athlete dashboard:", err);
       } finally {
@@ -694,6 +854,40 @@ export default function AthleteDashboard({
     };
   }, [scorecards, scoreCountFilter]);
 
+  const newFeedbackCount = useMemo(() => {
+    return feedbackComments.filter((c) => {
+      if (currentUserId && c.author_id === currentUserId) return false;
+      if (!lastSeenFeedbackAt) return true;
+      return new Date(c.created_at).getTime() > new Date(lastSeenFeedbackAt).getTime();
+    }).length;
+  }, [feedbackComments, currentUserId, lastSeenFeedbackAt]);
+
+  const handleSelectHistoryTab = () => {
+    setDashboardTab("history");
+    const latestTs = feedbackComments[0]?.created_at || new Date().toISOString();
+    setLastSeenFeedbackAt(latestTs);
+    try {
+      localStorage.setItem(`lesson_feedback_seen_${athlete.id}`, latestTs);
+    } catch {
+      // ignore
+    }
+    const isDir = Boolean(
+      userRole &&
+        ["admin", "head_coach", "headquarter", "super_admin", "superadmin"].includes(userRole)
+    );
+    if (isDir) {
+      const unreadIds = feedbackComments
+        .filter((c) => !c.is_read_by_director && c.author_role !== "director")
+        .map((c) => c.id);
+      if (unreadIds.length > 0) {
+        markLessonFeedbacksRead(unreadIds).catch(() => {});
+        setFeedbackComments((prev) =>
+          prev.map((c) => (unreadIds.includes(c.id) ? { ...c, is_read_by_director: true } : c))
+        );
+      }
+    }
+  };
+
   if (loading) {
     return (
       <div className="py-20 flex items-center justify-center">
@@ -707,39 +901,54 @@ export default function AthleteDashboard({
       {/* ① 상단 상태 요약 바 */}
       <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] p-5 sm:p-6 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight">
-              {athlete.name}
-            </h2>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-sm font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
-              <MapPin size={12} />
-              {athlete.branch || "지점 미지정"}
-            </span>
-            {coachName && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-sm font-semibold bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/30 dark:text-brand-navy-light">
-                담임 {coachName}
+          <div className="flex flex-col gap-2 min-w-0">
+            <div className="flex items-center justify-between sm:justify-start gap-3 flex-wrap">
+              <h2 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight">
+                {athlete.name}
+              </h2>
+              <button
+                type="button"
+                onClick={() => {
+                  setComposerAnalysisId(analyses[0]?.id || null);
+                  setComposerOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold bg-brand-navy text-white hover:opacity-90 transition-opacity shadow-sm cursor-pointer shrink-0"
+              >
+                <MessageSquarePlus size={14} />
+                코멘트 작성
+              </button>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-sm font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                <MapPin size={12} />
+                {athlete.branch || "지점 미지정"}
               </span>
-            )}
+              {coachName && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-sm font-semibold bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/30 dark:text-brand-navy-light">
+                  담임 {coachName}
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-            <div className="bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800 rounded-2xl px-3.5 py-2.5 text-center sm:text-left">
-              <div className="flex items-center justify-center sm:justify-start gap-1 text-sm font-semibold text-zinc-400">
-                <CalendarCheck size={13} className="text-emerald-500" />
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3 sm:w-[340px] md:w-[400px] lg:w-[460px] shrink-0">
+            <div className="bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3">
+              <div className="flex items-center justify-start gap-1.5 text-sm font-semibold text-zinc-400">
+                <CalendarCheck size={14} className="text-emerald-500 shrink-0" />
                 <span>이번 달 출석</span>
               </div>
-              <p className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-50 mt-0.5">
+              <p className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-50 mt-0.5 text-right">
                 {attendanceCount}
                 <span className="text-sm font-semibold text-zinc-400 ml-0.5">회</span>
               </p>
             </div>
 
-            <div className="bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800 rounded-2xl px-3.5 py-2.5 text-center sm:text-left">
-              <div className="flex items-center justify-center sm:justify-start gap-1 text-sm font-semibold text-zinc-400">
-                <BookOpen size={13} className="text-sky-500" />
+            <div className="bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800 rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-3">
+              <div className="flex items-center justify-start gap-1.5 text-sm font-semibold text-zinc-400">
+                <BookOpen size={14} className="text-sky-500 shrink-0" />
                 <span>최근 분석일</span>
               </div>
-              <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 mt-1 truncate">
+              <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 mt-1 truncate text-right">
                 {analyses[0]?.createdAt
                   ? getRelativeDayLabel(analyses[0].createdAt, todayKst)
                   : "기록 없음"}
@@ -786,6 +995,68 @@ export default function AthleteDashboard({
         )}
       </section>
 
+      {/* 뷰 전환 50:50 분할 탭 (대시보드 | 히스토리) */}
+      <div className="grid grid-cols-2 gap-1 bg-zinc-100 dark:bg-zinc-800/80 p-1 rounded-2xl">
+        <button
+          type="button"
+          onClick={() => setDashboardTab("dashboard")}
+          className={cn(
+            "py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer",
+            dashboardTab === "dashboard"
+              ? "bg-brand-navy text-white shadow-sm"
+              : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+          )}
+        >
+          대시보드
+        </button>
+        <button
+          type="button"
+          onClick={handleSelectHistoryTab}
+          className={cn(
+            "relative inline-flex items-center justify-center py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer",
+            dashboardTab === "history"
+              ? "bg-brand-navy text-white shadow-sm"
+              : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+          )}
+        >
+          <span>히스토리</span>
+          {newFeedbackCount > 0 && (
+            <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-xs font-bold flex items-center justify-center shadow-sm">
+              {newFeedbackCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {dashboardTab === "history" ? (
+        <FeedbackHistoryTimeline
+          athleteId={athlete.id}
+          athleteName={athlete.name}
+          analyses={analyses.map((a) => ({
+            id: a.id,
+            createdAt: a.createdAt,
+            coachContent: a.coachContent,
+            trainerContent: a.trainerContent,
+          }))}
+          comments={feedbackComments}
+          needsMigration={feedbackNeedsMigration}
+          currentUserId={currentUserId}
+          isDirector={Boolean(
+            userRole &&
+              ["admin", "head_coach", "headquarter", "super_admin", "superadmin"].includes(
+                userRole
+              )
+          )}
+          onOpenComposer={(aId) => {
+            setComposerAnalysisId(aId || null);
+            setComposerOpen(true);
+          }}
+          onDeleted={(deletedId) =>
+            setFeedbackComments((prev) => prev.filter((c) => c.id !== deletedId))
+          }
+        />
+      ) : (
+        <>
       {/* ②-2 분석 내용 */}
       <section className="space-y-3">
         <div className="flex items-center gap-2 px-1">
@@ -913,7 +1184,7 @@ export default function AthleteDashboard({
           </h3>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {trainingParts.map((part) => {
             const clickable = Boolean(part.isDefault || part.analysisId);
             return (
@@ -930,7 +1201,7 @@ export default function AthleteDashboard({
                   }
                 }}
                 className={cn(
-                  "text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 shadow-sm transition-all flex flex-col justify-between gap-2.5 min-h-[116px]",
+                  "w-full text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 shadow-sm transition-all flex flex-col justify-between gap-2.5",
                   clickable
                     ? "hover:border-brand-navy/40 hover:shadow-md cursor-pointer"
                     : "cursor-default"
@@ -1062,7 +1333,7 @@ export default function AthleteDashboard({
                 className="shrink-0 self-end sm:self-auto inline-flex items-center gap-1 text-sm font-bold text-brand-navy dark:text-brand-navy-light hover:underline cursor-pointer whitespace-nowrap"
               >
                 <BarChart3 size={14} />
-                최근 라운드 상세 모달 열기
+                상세보기
               </button>
             </div>
           </div>
@@ -1073,12 +1344,12 @@ export default function AthleteDashboard({
         )}
       </section>
 
-      {/* ⑤ 일정 · 상담 · 대회 (2×2 카드) */}
+      {/* ⑤ 활동 내역 */}
       <section className="space-y-3">
         <div className="flex items-center gap-2 px-1">
           <Calendar size={18} className="text-sky-500" />
           <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
-            일정 · 상담 · 대회
+            활동 내역
           </h3>
         </div>
 
@@ -1087,18 +1358,18 @@ export default function AthleteDashboard({
           <button
             type="button"
             onClick={() => router.push("/schedule")}
-            className="sm:col-span-2 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all cursor-pointer"
+            className="sm:col-span-2 flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all cursor-pointer"
           >
             <div className="flex items-center justify-between mb-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-600 dark:text-sky-400">
+              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-sky-600 dark:text-sky-400">
                 <Clock size={14} />
                 다음 분석 예약
               </span>
               <ChevronRight size={15} className="text-zinc-400" />
             </div>
             {nextAnalysisSchedule ? (
-              <div className="pl-5">
-                <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50">
+              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
+                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
                   {formatDateTimeKst(nextAnalysisSchedule.startTime)}
                 </p>
                 <p className="text-sm text-zinc-500 mt-1 text-right">
@@ -1106,11 +1377,11 @@ export default function AthleteDashboard({
                 </p>
               </div>
             ) : (
-              <p className="pl-5 text-sm text-zinc-400 py-1">예정된 분석 예약이 없습니다.</p>
+              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">예정된 분석 예약이 없습니다.</p>
             )}
           </button>
 
-          {/* 최근 선수 상담 */}
+          {/* 선수 상담 */}
           <button
             type="button"
             disabled={!latestAthleteConsultation}
@@ -1119,7 +1390,7 @@ export default function AthleteDashboard({
               router.push(`/consultations/${latestAthleteConsultation.id}`)
             }
             className={cn(
-              "text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm transition-all",
+              "flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm transition-all",
               latestAthleteConsultation
                 ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
                 : "opacity-80 cursor-default"
@@ -1128,26 +1399,26 @@ export default function AthleteDashboard({
             <div className="flex items-center justify-between mb-2">
               <span className="inline-flex items-center gap-1.5 text-sm font-bold text-indigo-600 dark:text-indigo-400">
                 <MessageSquare size={14} />
-                최근 선수 상담
+                선수 상담
               </span>
               {latestAthleteConsultation && <ChevronRight size={15} className="text-zinc-400" />}
             </div>
             {latestAthleteConsultation ? (
-              <div className="pl-5">
-                <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 truncate">
+              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
+                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
                   {latestAthleteConsultation.title}
                 </p>
-                <p className="text-sm text-zinc-500 mt-1">
+                <p className="text-sm text-zinc-500 mt-1 text-right">
                   {formatShortDate(latestAthleteConsultation.date)} ·{" "}
                   {latestAthleteConsultation.coachName}
                 </p>
               </div>
             ) : (
-              <p className="pl-5 text-sm text-zinc-400 py-1">등록된 선수 상담 기록이 없습니다.</p>
+              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">등록된 선수 상담 기록이 없습니다.</p>
             )}
           </button>
 
-          {/* 최근 학부모 상담 */}
+          {/* 학부모 상담 */}
           <button
             type="button"
             disabled={!latestParentConsultation}
@@ -1156,7 +1427,7 @@ export default function AthleteDashboard({
               router.push(`/consultations/${latestParentConsultation.id}`)
             }
             className={cn(
-              "text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm transition-all",
+              "flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm transition-all",
               latestParentConsultation
                 ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
                 : "opacity-80 cursor-default"
@@ -1165,37 +1436,37 @@ export default function AthleteDashboard({
             <div className="flex items-center justify-between mb-2">
               <span className="inline-flex items-center gap-1.5 text-sm font-bold text-purple-600 dark:text-purple-400">
                 <MessageSquare size={14} />
-                최근 학부모 상담
+                학부모 상담
               </span>
               {latestParentConsultation && <ChevronRight size={15} className="text-zinc-400" />}
             </div>
             {latestParentConsultation ? (
-              <div className="pl-5">
-                <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 truncate">
+              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
+                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
                   {latestParentConsultation.title}
                 </p>
-                <p className="text-sm text-zinc-500 mt-1">
+                <p className="text-sm text-zinc-500 mt-1 text-right">
                   {formatShortDate(latestParentConsultation.date)} ·{" "}
                   {latestParentConsultation.coachName}
                 </p>
               </div>
             ) : (
-              <p className="pl-5 text-sm text-zinc-400 py-1">등록된 학부모 상담 기록이 없습니다.</p>
+              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">등록된 학부모 상담 기록이 없습니다.</p>
             )}
           </button>
 
           {/* 이전 대회 결과 */}
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm">
+          <div className="flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm">
             <div className="flex items-center gap-1.5 text-sm font-bold text-amber-600 dark:text-amber-400 mb-2">
               <Trophy size={14} />
               이전 대회 결과
             </div>
             {pastTournament ? (
-              <div className="pl-5">
-                <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 truncate">
+              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
+                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
                   {pastTournament.name}
                 </p>
-                <p className="text-sm text-zinc-500 mt-1">
+                <p className="text-sm text-zinc-500 mt-1 text-right">
                   {pastTournament.date}
                   {pastTournament.score || pastTournament.rank
                     ? ` · ${[pastTournament.score, pastTournament.rank].filter(Boolean).join(" / ")}`
@@ -1203,12 +1474,12 @@ export default function AthleteDashboard({
                 </p>
               </div>
             ) : (
-              <p className="pl-5 text-sm text-zinc-400 py-1">이전 대회 기록이 없습니다.</p>
+              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">이전 대회 기록이 없습니다.</p>
             )}
           </div>
 
           {/* 다음 대회 일정 */}
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm">
+          <div className="flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm">
             <div className="flex items-center justify-between mb-2">
               <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-600 dark:text-emerald-400">
                 <Calendar size={14} />
@@ -1221,21 +1492,181 @@ export default function AthleteDashboard({
               )}
             </div>
             {nextTournament ? (
-              <div className="pl-5">
-                <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 truncate">
+              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
+                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
                   {nextTournament.name}
                 </p>
-                <p className="text-sm text-zinc-500 mt-1 truncate">
+                <p className="text-sm text-zinc-500 mt-1 truncate text-right">
                   {nextTournament.date}
                   {nextTournament.venue ? ` · ${nextTournament.venue}` : ""}
                 </p>
               </div>
             ) : (
-              <p className="pl-5 text-sm text-zinc-400 py-1">예정된 다음 대회가 없습니다.</p>
+              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">예정된 다음 대회가 없습니다.</p>
             )}
           </div>
+
+          {/* 레슨 */}
+          <button
+            type="button"
+            disabled={!latestLessonItem}
+            onClick={() => latestLessonItem && router.push(`/lessons/${latestLessonItem.id}`)}
+            className={cn(
+              "flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm transition-all",
+              latestLessonItem
+                ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
+                : "opacity-80 cursor-default"
+            )}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                <BookOpen size={14} />
+                레슨
+              </span>
+              {latestLessonItem && <ChevronRight size={15} className="text-zinc-400" />}
+            </div>
+            {latestLessonItem ? (
+              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
+                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
+                  {latestLessonItem.title}
+                </p>
+                <p className="text-sm text-zinc-500 mt-1 text-right">
+                  {latestLessonItem.date} · {latestLessonItem.coachName}
+                </p>
+              </div>
+            ) : (
+              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">등록된 레슨 기록이 없습니다.</p>
+            )}
+          </button>
+
+          {/* 훈련 계획 */}
+          <button
+            type="button"
+            disabled={!latestPlanItem}
+            onClick={() => latestPlanItem && router.push(latestPlanItem.href)}
+            className={cn(
+              "flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm transition-all",
+              latestPlanItem
+                ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
+                : "opacity-80 cursor-default"
+            )}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-sky-600 dark:text-sky-400">
+                <CalendarCheck size={14} />
+                훈련 계획
+              </span>
+              {latestPlanItem && <ChevronRight size={15} className="text-zinc-400" />}
+            </div>
+            {latestPlanItem ? (
+              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
+                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
+                  {latestPlanItem.preview || latestPlanItem.title}
+                </p>
+                <p className="text-sm text-zinc-500 mt-1 text-right">
+                  {latestPlanItem.date}
+                </p>
+              </div>
+            ) : (
+              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">등록된 훈련 계획이 없습니다.</p>
+            )}
+          </button>
+
+          {/* 훈련 일지 */}
+          <button
+            type="button"
+            disabled={!latestJournalItem}
+            onClick={() => latestJournalItem && router.push(latestJournalItem.href)}
+            className={cn(
+              "flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm transition-all",
+              latestJournalItem
+                ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
+                : "opacity-80 cursor-default"
+            )}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-orange-600 dark:text-orange-400">
+                <FileText size={14} />
+                훈련 일지
+              </span>
+              {latestJournalItem && <ChevronRight size={15} className="text-zinc-400" />}
+            </div>
+            {latestJournalItem ? (
+              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
+                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
+                  {latestJournalItem.preview || latestJournalItem.title}
+                </p>
+                <p className="text-sm text-zinc-500 mt-1 text-right">
+                  {latestJournalItem.date}
+                </p>
+              </div>
+            ) : (
+              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">등록된 훈련 일지가 없습니다.</p>
+            )}
+          </button>
+
+          {/* 챌린지 */}
+          <button
+            type="button"
+            disabled={!latestChallengeItem}
+            onClick={() =>
+              latestChallengeItem && router.push(`/training/challenges/${latestChallengeItem.id}`)
+            }
+            className={cn(
+              "flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm transition-all",
+              latestChallengeItem
+                ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
+                : "opacity-80 cursor-default"
+            )}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-amber-600 dark:text-amber-400">
+                <Trophy size={14} />
+                챌린지
+              </span>
+              {latestChallengeItem && <ChevronRight size={15} className="text-zinc-400" />}
+            </div>
+            {latestChallengeItem ? (
+              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
+                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
+                  {latestChallengeItem.title}
+                </p>
+                <p className="text-sm text-zinc-500 mt-1 text-right">
+                  {latestChallengeItem.date}
+                  {latestChallengeItem.score != null ? ` · ${latestChallengeItem.score}점` : ""}
+                </p>
+              </div>
+            ) : (
+              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">등록된 챌린지 기록이 없습니다.</p>
+            )}
+          </button>
         </div>
       </section>
+        </>
+      )}
+
+      <FeedbackComposerModal
+        open={composerOpen}
+        onClose={() => setComposerOpen(false)}
+        athleteId={athlete.id}
+        athleteName={athlete.name}
+        defaultRole={
+          userRole &&
+          ["admin", "head_coach", "headquarter", "super_admin", "superadmin"].includes(
+            userRole
+          )
+            ? "director"
+            : "coach"
+        }
+        defaultAnalysisId={composerAnalysisId}
+        analysisOptions={analyses.map((a) => ({
+          id: a.id,
+          label: `${a.dateLabel} 분석 지시 (${a.category.toUpperCase()})`,
+        }))}
+        onCreated={(newComment) =>
+          setFeedbackComments((prev) => [newComment, ...prev])
+        }
+      />
 
       <ReferenceDataModal
         isOpen={isScoreModalOpen}

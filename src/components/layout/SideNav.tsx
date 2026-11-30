@@ -115,6 +115,7 @@ const menuItems = [
             { key: "attendance", title: "출석 체크", href: "/operations/attendance" },
             { key: "statistics", title: "운영 통계", href: "/admin/statistics" },
             { key: "player-reports", title: "선수 레포트 작성", href: "/admin/player-reports" },
+            { key: "lesson-inspection", title: "레슨 점검 현황", href: "/admin/lesson-inspection" },
             { key: "assigned-athletes", title: "담임 선수 배정", href: "/admin/assigned-athletes" },
             { key: "tournament-results", title: "대회 성적 관리", href: "/admin/tournament-results" },
             { key: "lesson-list", title: "스윙 오류 관리", href: "/system/lesson-list" },

@@ -3,7 +3,15 @@
 import { useState, useRef, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
-import { Edit2, Trash2, ChevronLeft, ChevronRight, MoreVertical, CheckCircle2, User, Flag, MessageSquare, Send, Calendar, Clock, BookOpen, FileText, MapPin, Paperclip, X, Upload, Video, LineChart, Target } from "lucide-react";
+import { Edit2, Trash2, ChevronLeft, ChevronRight, MoreVertical, CheckCircle2, User, Flag, MessageSquare, MessageSquarePlus, Send, Calendar, Clock, BookOpen, FileText, MapPin, Paperclip, X, Upload, Video, LineChart, Target, Play } from "lucide-react";
+import FeedbackComposerModal from "@/components/lesson-feedback/FeedbackComposerModal";
+import {
+    fetchLessonFeedbacks,
+    FEEDBACK_ROLE_META,
+    FeedbackAuthorRole,
+    FeedbackMediaItem,
+    LessonFeedbackComment,
+} from "@/lib/lesson-feedback-sync";
 import { FileUploadButton } from "@/components/ui/FileUploadButton";
 import { PageTitle, SectionTitle, BodyText, Caption, Badge } from "@/components/ui/Typography";
 import Image from "next/image";
@@ -39,6 +47,11 @@ export default function AnalysisDetailPage() {
     const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
     const [editingCommentText, setEditingCommentText] = useState("");
     const [isUpdatingComment, setIsUpdatingComment] = useState(false);
+
+    const [feedbackComments, setFeedbackComments] = useState<LessonFeedbackComment[]>([]);
+    const [feedbackComposerOpen, setFeedbackComposerOpen] = useState(false);
+    const [feedbackDefaultRole, setFeedbackDefaultRole] = useState<FeedbackAuthorRole>("coach");
+    const [previewFeedbackMedia, setPreviewFeedbackMedia] = useState<FeedbackMediaItem | null>(null);
 
     useEffect(() => {
         // 모바일 크롬 등에서 이전 페이지의 스크롤 위치가 유지되는 현상 방지
@@ -216,6 +229,7 @@ export default function AnalysisDetailPage() {
 
                 setLesson({
                     id: data.id,
+                    athlete_id: data.user_id,
                     coach_id: data.coach_id,
                     writer: (data.coach as any)?.[0]?.name || (data.coach as any)?.name || "Unknown",
                     player: (data.user as any)?.[0]?.name || (data.user as any)?.name || "Unknown",
@@ -250,6 +264,15 @@ export default function AnalysisDetailPage() {
 
         fetchData();
     }, [id]);
+
+    useEffect(() => {
+        if (!id || !currentUser?.role || currentUser.role === "athlete" || currentUser.role === "parent") {
+            return;
+        }
+        fetchLessonFeedbacks({ analysisId: id as string })
+            .then((res) => setFeedbackComments(res.comments || []))
+            .catch(() => {});
+    }, [id, currentUser?.role]);
 
     const handleCorrectionSubmit = async () => {
         if (!correctionContent.trim() && correctionFiles.length === 0) return;
@@ -708,6 +731,101 @@ export default function AnalysisDetailPage() {
                     </div>
                 )}
 
+                {/* ── 5-3. 코치 · 감독 진행 코멘트 (선수 및 학부모 비공개) ── */}
+                {(lesson.coachContent || lesson.trainerContent || feedbackComments.length > 0) &&
+                    currentUser?.role &&
+                    currentUser.role !== "athlete" &&
+                    currentUser.role !== "parent" && (
+                    <div className="space-y-3 pt-4">
+                        <div className="flex items-center justify-between px-1 gap-2">
+                            <SectionTitle>
+                                <MessageSquare size={20} className="text-indigo-500" /> 진행 코멘트
+                            </SectionTitle>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const isDir = ["admin", "head_coach", "headquarter", "super_admin", "superadmin"].includes(currentUser.role || "");
+                                    setFeedbackDefaultRole(isDir ? "director" : lesson.trainerContent && !lesson.coachContent ? "trainer" : "coach");
+                                    setFeedbackComposerOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-bold bg-brand-navy text-white hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+                            >
+                                <MessageSquarePlus size={14} />
+                                작성
+                            </button>
+                        </div>
+
+                        {feedbackComments.length > 0 ? (
+                            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-3xl shadow-sm space-y-2.5">
+                                {feedbackComments.map((fc) => {
+                                    const meta = FEEDBACK_ROLE_META[fc.author_role] || FEEDBACK_ROLE_META.coach;
+                                    return (
+                                        <div
+                                            key={fc.id}
+                                            className="rounded-2xl bg-zinc-50 dark:bg-zinc-800/70 border border-zinc-100 dark:border-zinc-800 p-3.5 space-y-2"
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
+                                                        {fc.author_name}
+                                                    </span>
+                                                    <span className={cn("px-2 py-0.5 rounded-full text-xs font-semibold border", meta.badgeClass)}>
+                                                        {meta.label}
+                                                    </span>
+                                                </div>
+                                                <span className="text-xs text-zinc-400">
+                                                    {new Date(fc.created_at).toLocaleString("ko-KR", {
+                                                        timeZone: "Asia/Seoul",
+                                                        month: "2-digit",
+                                                        day: "2-digit",
+                                                        hour: "2-digit",
+                                                        minute: "2-digit",
+                                                        hour12: false,
+                                                    })}
+                                                </span>
+                                            </div>
+                                            {fc.content && (
+                                                <p className="text-sm text-zinc-700 dark:text-zinc-200 whitespace-pre-line leading-relaxed">
+                                                    {fc.content}
+                                                </p>
+                                            )}
+                                            {fc.media && fc.media.length > 0 && (
+                                                <div className="flex flex-wrap gap-2 pt-1">
+                                                    {fc.media.map((m, idx) => (
+                                                        <button
+                                                            key={`${m.url}-${idx}`}
+                                                            type="button"
+                                                            onClick={() => setPreviewFeedbackMedia(m)}
+                                                            className="relative w-20 h-20 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-900 cursor-pointer"
+                                                        >
+                                                            {m.type === "video" ? (
+                                                                <>
+                                                                    <video src={m.url} muted playsInline preload="metadata" className="w-full h-full object-cover opacity-80" />
+                                                                    <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                                                                        <div className="w-7 h-7 rounded-full bg-white/90 text-zinc-900 flex items-center justify-center">
+                                                                            <Play size={13} className="ml-0.5" />
+                                                                        </div>
+                                                                    </div>
+                                                                </>
+                                                            ) : (
+                                                                <img src={m.url} alt={m.name || "첨부"} className="w-full h-full object-cover" />
+                                                            )}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ) : (
+                            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-5 py-4 rounded-3xl text-sm text-zinc-400">
+                                아직 등록된 진행 코멘트가 없습니다.
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {/* ── 6. 분석 자료 ── */}
                 {lesson.materialMedia?.length > 0 && (
                     <div className="space-y-4 pt-4">
@@ -917,6 +1035,61 @@ export default function AnalysisDetailPage() {
                     </div>
                 </section>
             </main>
+
+            {lesson?.athlete_id && (
+                <FeedbackComposerModal
+                    open={feedbackComposerOpen}
+                    onClose={() => setFeedbackComposerOpen(false)}
+                    athleteId={lesson.athlete_id}
+                    athleteName={lesson.player || "선수"}
+                    defaultRole={feedbackDefaultRole}
+                    defaultAnalysisId={lesson.id}
+                    analysisOptions={[
+                        {
+                            id: lesson.id,
+                            label: `${lesson.date} 분석 지시 (${lesson.typeLabel || "분석"})`,
+                        },
+                    ]}
+                    onCreated={(newComment) =>
+                        setFeedbackComments((prev) => [newComment, ...prev])
+                    }
+                />
+            )}
+
+            {previewFeedbackMedia && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+                    onClick={() => setPreviewFeedbackMedia(null)}
+                >
+                    <div
+                        className="relative max-w-3xl w-full max-h-[85vh] flex items-center justify-center"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <button
+                            type="button"
+                            onClick={() => setPreviewFeedbackMedia(null)}
+                            className="absolute -top-10 right-0 p-2 rounded-full bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+                        >
+                            <X size={20} />
+                        </button>
+                        {previewFeedbackMedia.type === "video" ? (
+                            <video
+                                src={previewFeedbackMedia.url}
+                                controls
+                                autoPlay
+                                playsInline
+                                className="max-w-full max-h-[80vh] rounded-2xl bg-black"
+                            />
+                        ) : (
+                            <img
+                                src={previewFeedbackMedia.url}
+                                alt={previewFeedbackMedia.name || "확대 이미지"}
+                                className="max-w-full max-h-[80vh] object-contain rounded-2xl"
+                            />
+                        )}
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

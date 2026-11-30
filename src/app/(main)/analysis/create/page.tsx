@@ -16,7 +16,7 @@ import { TopicPickerSheet } from "@/components/ui/TopicPickerSheet";
 import { AthleteSearch } from "@/components/ui/AthleteSearch";
 import { createClient } from "@/lib/supabase/client";
 import { LessonTemplate, fetchLessonTemplates } from "@/lib/lesson-template-sync";
-import { fetchRecentLessonsByPlayer, fetchAllLessonsByPlayer, saveLessonRecord, LessonRecord } from "@/lib/lesson-sync";
+import { fetchRecentLessonsByPlayer, fetchAllLessonsByPlayer, saveLessonRecord, fetchServerKstNow, LessonRecord } from "@/lib/lesson-sync";
 import { LessonHistoryModal } from "@/components/lesson/LessonHistoryModal";
 import { LinkedLessonCard } from "@/components/training-plan/LinkedLessonCard";
 import ReferenceDataModal from "@/components/lesson/ReferenceDataModal";
@@ -241,6 +241,14 @@ function CreateAnalysisContent() {
         if (dateParam) {
             setLessonDate(dateParam);
             setIsTimeModified(true);
+        } else {
+            let hasDraftDate = false;
+            try {
+                if (draft) hasDraftDate = Boolean(JSON.parse(draft).lessonDate);
+            } catch {}
+            if (!hasDraftDate) {
+                fetchServerKstNow().then(({ kstDate }) => setLessonDate(kstDate));
+            }
         }
 
         if (startParam && ALL_SLOTS.includes(startParam)) {
@@ -808,14 +816,11 @@ function CreateAnalysisContent() {
                 ...materialUploadedUrls.map(url => `material:${url}`)
             ];
 
-            const now = new Date();
-            const currentHour = now.getHours().toString().padStart(2, '0');
-            const currentMinute = now.getMinutes().toString().padStart(2, '0');
-            const currentTime = `${currentHour}:${currentMinute}`;
+            const { kstDate, kstTime } = await fetchServerKstNow();
 
-            const finalDate = isTimeModified ? lessonDate : formatLocalDate(now);
-            const finalStartTime = isTimeModified ? (startSlot || currentTime) : currentTime;
-            const finalEndTime = isTimeModified ? (endSlot || currentTime) : currentTime;
+            const finalDate = isTimeModified ? lessonDate : kstDate;
+            const finalStartTime = isTimeModified ? (startSlot || kstTime) : kstTime;
+            const finalEndTime = isTimeModified ? (endSlot || kstTime) : kstTime;
 
             let finalContent = "";
             if (goalContent.trim()) {

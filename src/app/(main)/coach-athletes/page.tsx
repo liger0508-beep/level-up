@@ -212,8 +212,33 @@ export default function CoachAthletesPage() {
             .maybeSingle();
           setCurrentUserRole(meData?.role || null);
         }
+        let restoredCoachId = "";
+        let restoredAthleteId = "";
+        try {
+          const rawSaved = sessionStorage.getItem("coach_athletes_selection_v1");
+          if (rawSaved) {
+            const parsed = JSON.parse(rawSaved);
+            if (parsed?.selectedCoachId && cleanCoaches.some((c) => c.id === parsed.selectedCoachId)) {
+              restoredCoachId = parsed.selectedCoachId;
+              const validAssign = (assignData || []).some(
+                (x: any) => x.coach_id === restoredCoachId && x.athlete_id === parsed.selectedAthleteId
+              );
+              if (parsed?.selectedAthleteId && validAssign && aMap[parsed.selectedAthleteId]) {
+                restoredAthleteId = parsed.selectedAthleteId;
+              }
+            }
+          }
+        } catch {
+          // ignore storage errors
+        }
+
         const isSelfCoach = cleanCoaches.some((c) => c.id === uid);
-        if (isSelfCoach && uid) {
+        if (restoredCoachId) {
+          setSelectedCoachId(restoredCoachId);
+          if (restoredAthleteId) {
+            setSelectedAthleteId(restoredAthleteId);
+          }
+        } else if (isSelfCoach && uid) {
           setSelectedCoachId(uid);
         } else if (cleanCoaches.length > 0) {
           setSelectedCoachId(cleanCoaches[0].id);
@@ -250,6 +275,19 @@ export default function CoachAthletesPage() {
       setSelectedAthleteId("");
     }
   }, [selectedCoachId, assignedAthletes]);
+
+  // Persist selected coach and athlete across detail navigation & back
+  useEffect(() => {
+    if (initLoading) return;
+    try {
+      sessionStorage.setItem(
+        "coach_athletes_selection_v1",
+        JSON.stringify({ selectedCoachId, selectedAthleteId })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [initLoading, selectedCoachId, selectedAthleteId]);
 
   // Default to dashboard view whenever an athlete is selected
   useEffect(() => {
