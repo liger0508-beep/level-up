@@ -74,19 +74,23 @@ const DEFAULT_TRAINING_PRESCRIPTIONS: Record<
   shot: {
     summary:
       "1. 셋업의 안정감\n① 밸런스 셋업\n② 얼라인먼트 스틱 + 배치\n\n2. 루틴\n① 타깃 바꿔가며 루틴 수행",
-    title: "샷 훈련법 처방 (기본 코치 전달용)",
+    title: "샷 훈련법 처방 (기본 훈련)",
     fullText: `1. 셋업의 안정감
 매 샷 같은 셋업을 만들 수 있어야 스윙이 안정됩니다. 밸런스를 먼저 잡고, 얼라인먼트 스틱으로 볼 위치와 정렬을 눈으로 확인하게 해주세요.
+
 • 밸런스 셋업: 체중을 좌우 5:5, 발바닥 중앙에 두고 어드레스한 뒤 코치가 가볍게 밀어 흔들림이 없는지 확인합니다.
+
 • 얼라인먼트 스틱 + 배치: 타깃 라인과 평행한 스틱과 볼 위치에 수직 스틱을 + 모양으로 놓고, 클럽별 볼 위치와 발·골반·어깨 정렬을 확인합니다.
 
 2. 루틴
 같은 타깃에 반복해서 치지 않고, 매 샷 타깃을 바꿔가며 루틴을 처음부터 수행하게 해주세요. 앞에서 익힌 셋업 루틴 안에서 자연스럽게 반복되는 것이 목표입니다.
-• 타깃 바꿔가며 루틴 수행: 매 샷 타깃을 바꾸고, 타깃 확인 → 중간 목표 설정 → 연습 스윙 → 셋업·정렬 → 스윙 → 피니시 유지 순서를 매번 같게 수행합니다.`,
+
+• 타깃 바꿔가며 루틴 수행
+매 샷 타깃을 바꾸고, 타깃 확인 → 중간 목표 설정 → 연습 스윙 → 셋업·정렬 → 스윙 → 피니시 유지 순서를 매번 같게 수행합니다.`,
   },
   shortgame: {
     summary: "① 셋업의 안정감\n② 상황별 훈련",
-    title: "숏게임 훈련법 처방 (기본 코치 전달용)",
+    title: "숏게임 훈련법 처방 (기본 훈련)",
     fullText: `숏게임 훈련은 셋업의 안정감, 상황별 대응 두 가지를 중점으로 지도해 주세요. 다양한 기술보다 기본 셋업을 먼저 자리 잡은 뒤 상황별 훈련으로 넓혀가는 것이 목표입니다.
 
 1. 셋업의 안정감
@@ -97,13 +101,15 @@ const DEFAULT_TRAINING_PRESCRIPTIONS: Record<
   },
   putt: {
     summary: "1. 방향성\n① 셋업 정렬\n② 게이트 드릴\n③ 숏퍼트 클락 드릴",
-    title: "퍼팅 훈련법 처방 (기본 코치 전달용)",
+    title: "퍼팅 훈련법 처방 (기본 훈련)",
     fullText: `퍼팅 훈련은 방향을 중점으로 먼저 지도해 주세요. 원하는 방향으로 볼을 보내는 기초를 잡는 것이 목표입니다.
 
-1. 방향
-볼을 원하는 방향으로 정확히 출발시키는 것이 목표입니다. 셋업과 정렬을 먼저 잡고, 짧은 거리에서 출발 방향을 확인해 주세요.
+셋업과 정렬을 먼저 잡고, 짧은 거리에서 출발 방향을 확인해 주세요.
+
 • 셋업·정렬: 얼라인먼트 스틱을 + 모양으로 놓고, 볼 위치(왼눈 아래)와 퍼터 페이스·어깨 라인이 타깃 라인에 맞는지 확인합니다.
+
 • 게이트 드릴: 볼 앞 약 30cm에 퍼터 헤드보다 약간 넓게 티 2개를 꽂고, 볼이 게이트 사이로 출발하는지 확인합니다.
+
 • 숏퍼트 클락 드릴: 홀 주변 시계 방향으로 1m·1.5m 볼을 놓고, 한 바퀴씩 연속으로 성공시킵니다.
 
 코칭 포인트: 스트로크 중 머리와 하체가 움직이지 않는지, 볼이 출발한 뒤에도 바로 고개를 들지 않는지 확인해 주세요.`,
@@ -111,19 +117,25 @@ const DEFAULT_TRAINING_PRESCRIPTIONS: Record<
   physical: {
     summary:
       "1. 몸풀기\n① 정확한 동작 지도\n② 동작별 이유 설명\n\n2. 헬스 기구 사용법\n① 기구별 사용법\n② 정확한 자세",
-    title: "트레이닝 훈련법 처방 (기본 코치 전달용)",
-    fullText: `첫 입회생의 트레이닝은 아침 몸풀기와 헬스 기구 사용법, 두 가지를 정확하게 익히는 데 중점을 두고 지도해 주세요. 처음부터 운동량을 늘리기보다, 선수가 동작을 정확히 이해하고 혼자서도 바르게 할 수 있게 되는 것이 목표입니다.
+    title: "트레이닝 훈련법 처방 (기본 훈련)",
+    fullText: `선수가 동작을 정확히 이해하고 혼자서도 바르게 할 수 있게 되는 것이 목표입니다.
 
 1. 아침 몸풀기
 몸풀기는 동작 하나하나를 정확하게 지도해 주세요. 동작의 순서와 방법만 알려주는 것이 아니라, 각 동작이 어느 부위를 풀어주고 골프 스윙에 어떤 도움이 되는지 함께 설명해 주시기 바랍니다.
+
 • 정확한 동작 지도: 시작 자세, 움직이는 방향과 범위, 호흡을 하나씩 시범을 보이며 알려주고, 선수가 직접 해볼 때 틀린 부분을 바로 잡아줍니다.
+
 • 도움이 되는 이유 설명: 동작마다 어느 부위가 풀리는지, 그것이 셋업·회전·균형 등 스윙의 어떤 부분에 도움이 되는지 설명해 선수가 목적을 이해하고 움직이게 합니다.
+
 • 코칭 포인트: 선수가 이유를 알고 하면 혼자 할 때도 대충 하지 않습니다. 몸풀기가 습관이 될 수 있도록 처음에 정확하게 잡아주세요.
 
 2. 헬스 기구 사용법과 정확한 자세
 기구마다 사용법과 정확한 자세를 처음부터 제대로 익히게 해주세요. 잘못된 세팅과 자세는 운동 효과를 떨어뜨리고 부상으로 이어질 수 있습니다.
+
 • 기구별 사용법: 시트 높이, 패드 위치, 손잡이와 발 위치 등 기구 세팅을 선수 체격에 맞춰 알려주고, 무게 설정과 안전하게 시작하고 마무리하는 방법을 지도합니다.
+
 • 정확한 자세: 동작 중 유지해야 할 자세와 움직이는 범위, 속도를 알려주고, 반동이나 잘못된 자세가 나오면 바로 교정합니다.
+
 • 코칭 포인트: 처음에는 가벼운 무게로 자세를 먼저 익히게 하고, 선수가 혼자서도 세팅부터 자세까지 정확히 할 수 있는지 확인해 주세요.`,
   },
 };
@@ -291,6 +303,12 @@ export default function AthleteDashboard({
   const router = useRouter();
   const supabase = createClient();
   const isAthleteViewer = userRole === "athlete" || userRole === "parent";
+  const canViewFeedback = Boolean(
+    userRole &&
+      ["coach", "trainer", "head_coach", "admin", "headquarter", "office", "super_admin", "superadmin"].includes(
+        userRole
+      )
+  );
 
   const [loading, setLoading] = useState(true);
   const [attendanceCount, setAttendanceCount] = useState(0);
@@ -412,10 +430,12 @@ export default function AthleteDashboard({
           athleteJournals,
         ] = await Promise.all([
           supabase.auth.getUser(),
-          fetchLessonFeedbacks({ athleteId: athlete.id }).catch(() => ({
-            comments: [],
-            needsMigration: false,
-          })),
+          canViewFeedback
+            ? fetchLessonFeedbacks({ athleteId: athlete.id }).catch(() => ({
+                comments: [],
+                needsMigration: false,
+              }))
+            : Promise.resolve({ comments: [], needsMigration: false }),
           supabase
             .from("attendance")
             .select("id, date")
@@ -906,17 +926,19 @@ export default function AthleteDashboard({
               <h2 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-zinc-50 tracking-tight">
                 {athlete.name}
               </h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setComposerAnalysisId(analyses[0]?.id || null);
-                  setComposerOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold bg-brand-navy text-white hover:opacity-90 transition-opacity shadow-sm cursor-pointer shrink-0"
-              >
-                <MessageSquarePlus size={14} />
-                코멘트 작성
-              </button>
+              {canViewFeedback && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setComposerAnalysisId(analyses[0]?.id || null);
+                    setComposerOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold bg-brand-navy text-white hover:opacity-90 transition-opacity shadow-sm cursor-pointer shrink-0"
+                >
+                  <MessageSquarePlus size={14} />
+                  피드백 작성
+                </button>
+              )}
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-sm font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
@@ -995,45 +1017,48 @@ export default function AthleteDashboard({
         )}
       </section>
 
-      {/* 뷰 전환 50:50 분할 탭 (대시보드 | 히스토리) */}
-      <div className="grid grid-cols-2 gap-1 bg-zinc-100 dark:bg-zinc-800/80 p-1 rounded-2xl">
-        <button
-          type="button"
-          onClick={() => setDashboardTab("dashboard")}
-          className={cn(
-            "py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer",
-            dashboardTab === "dashboard"
-              ? "bg-brand-navy text-white shadow-sm"
-              : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
-          )}
-        >
-          대시보드
-        </button>
-        <button
-          type="button"
-          onClick={handleSelectHistoryTab}
-          className={cn(
-            "relative inline-flex items-center justify-center py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer",
-            dashboardTab === "history"
-              ? "bg-brand-navy text-white shadow-sm"
-              : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
-          )}
-        >
-          <span>히스토리</span>
-          {newFeedbackCount > 0 && (
-            <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-xs font-bold flex items-center justify-center shadow-sm">
-              {newFeedbackCount}
-            </span>
-          )}
-        </button>
-      </div>
+      {/* 뷰 전환 50:50 분할 탭 (대시보드 | 히스토리) - 코치/감독/오피스 전용 */}
+      {canViewFeedback && (
+        <div className="grid grid-cols-2 gap-1 bg-zinc-100 dark:bg-zinc-800/80 p-1 rounded-2xl">
+          <button
+            type="button"
+            onClick={() => setDashboardTab("dashboard")}
+            className={cn(
+              "py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer",
+              dashboardTab === "dashboard"
+                ? "bg-brand-navy text-white shadow-sm"
+                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+            )}
+          >
+            대시보드
+          </button>
+          <button
+            type="button"
+            onClick={handleSelectHistoryTab}
+            className={cn(
+              "relative inline-flex items-center justify-center py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer",
+              dashboardTab === "history"
+                ? "bg-brand-navy text-white shadow-sm"
+                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+            )}
+          >
+            <span>피드백</span>
+            {newFeedbackCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full bg-red-500 text-white text-xs font-bold flex items-center justify-center shadow-sm">
+                {newFeedbackCount}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
 
-      {dashboardTab === "history" ? (
+      {canViewFeedback && dashboardTab === "history" ? (
         <FeedbackHistoryTimeline
           athleteId={athlete.id}
           athleteName={athlete.name}
           analyses={analyses.map((a) => ({
             id: a.id,
+            category: a.category,
             createdAt: a.createdAt,
             coachContent: a.coachContent,
             trainerContent: a.trainerContent,
@@ -1197,7 +1222,15 @@ export default function AthleteDashboard({
                     const pres = DEFAULT_TRAINING_PRESCRIPTIONS[part.key];
                     setSelectedPrescription({ title: pres.title, fullText: pres.fullText });
                   } else if (part.analysisId) {
-                    router.push(`/analysis/${part.analysisId}`);
+                    const matched = analyses.find((a) => a.id === part.analysisId);
+                    const content =
+                      part.key === "physical"
+                        ? matched?.trainerContent || part.itemsText
+                        : matched?.coachContent || part.itemsText;
+                    setSelectedPrescription({
+                      title: `${part.label}${part.dateLabel ? ` (${part.dateLabel})` : ""}`,
+                      fullText: content,
+                    });
                   }
                 }}
                 className={cn(
@@ -1661,7 +1694,7 @@ export default function AthleteDashboard({
         defaultAnalysisId={composerAnalysisId}
         analysisOptions={analyses.map((a) => ({
           id: a.id,
-          label: `${a.dateLabel} 분석 지시 (${a.category.toUpperCase()})`,
+          label: `${a.dateLabel} 분석 내용 (${a.category.toUpperCase()})`,
         }))}
         onCreated={(newComment) =>
           setFeedbackComments((prev) => [newComment, ...prev])
@@ -1697,7 +1730,7 @@ export default function AthleteDashboard({
               </button>
             </div>
             <div className="p-5 overflow-y-auto">
-              <p className="text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
+              <p className="text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words">
                 {selectedPrescription.fullText}
               </p>
             </div>

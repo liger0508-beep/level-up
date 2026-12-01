@@ -12,10 +12,8 @@ import {
   ClipboardCheck,
   MessageSquare,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import {
   deleteLessonFeedback,
-  FEEDBACK_ROLE_META,
   FeedbackAuthorRole,
   FeedbackMediaItem,
   LessonFeedbackComment,
@@ -23,9 +21,23 @@ import {
 
 export interface HistoryAnalysisSummary {
   id: string;
+  category?: string;
   createdAt: string;
   coachContent: string;
   trainerContent: string;
+}
+
+const PART_LABELS: Record<string, string> = {
+  shot: "샷",
+  approach: "어프로치",
+  putt: "퍼팅",
+};
+
+function formatInstructionPreview(raw: string): string {
+  const trimmed = raw.trim();
+  const bracketIdx = trimmed.indexOf("[");
+  const cut = bracketIdx > 0 ? trimmed.slice(0, bracketIdx) : trimmed;
+  return cut.trim();
 }
 
 interface FeedbackHistoryTimelineProps {
@@ -41,18 +53,6 @@ interface FeedbackHistoryTimelineProps {
 }
 
 type RoleFilter = "all" | FeedbackAuthorRole | "periodic_check";
-
-function formatKstDateTime(raw?: string | null): string {
-  if (!raw) return "-";
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return String(raw).slice(0, 16);
-  const kst = new Date(d.toLocaleString("en-US", { timeZone: "Asia/Seoul" }));
-  const mm = String(kst.getMonth() + 1).padStart(2, "0");
-  const dd = String(kst.getDate()).padStart(2, "0");
-  const hh = String(kst.getHours()).padStart(2, "0");
-  const min = String(kst.getMinutes()).padStart(2, "0");
-  return `${mm}.${dd} ${hh}:${min}`;
-}
 
 function formatKstShortDate(raw?: string | null): string {
   if (!raw) return "-";
@@ -76,28 +76,19 @@ export default function FeedbackHistoryTimeline({
   onDeleted,
 }: FeedbackHistoryTimelineProps) {
   const router = useRouter();
-  const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [previewMedia, setPreviewMedia] = useState<FeedbackMediaItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const filteredComments = useMemo(() => {
-    if (roleFilter === "all") return comments;
-    if (roleFilter === "periodic_check") {
-      return comments.filter((c) => c.feedback_type === "periodic_check");
-    }
-    return comments.filter((c) => c.author_role === roleFilter);
-  }, [comments, roleFilter]);
-
   const commentsByAnalysis = useMemo(() => {
     const map = new Map<string, LessonFeedbackComment[]>();
-    filteredComments.forEach((c) => {
+    comments.forEach((c) => {
       const key = c.analysis_id || "__general__";
       const arr = map.get(key) || [];
       arr.push(c);
       map.set(key, arr);
     });
     return map;
-  }, [filteredComments]);
+  }, [comments]);
 
   // Show analyses that have coach/trainer instructions OR have linked comments
   const visibleAnalyses = useMemo(() => {
@@ -112,7 +103,7 @@ export default function FeedbackHistoryTimeline({
   const generalComments = commentsByAnalysis.get("__general__") || [];
 
   async function handleDelete(id: string) {
-    if (!window.confirm("이 코멘트를 삭제하시겠습니까?")) return;
+    if (!window.confirm("이 피드백을 삭제하시겠습니까?")) return;
     setDeletingId(id);
     try {
       await deleteLessonFeedback(id);
@@ -125,7 +116,6 @@ export default function FeedbackHistoryTimeline({
   }
 
   function renderCommentCard(c: LessonFeedbackComment) {
-    const meta = FEEDBACK_ROLE_META[c.author_role] || FEEDBACK_ROLE_META.coach;
     const canDelete = Boolean(isDirector || (currentUserId && c.author_id === currentUserId));
 
     return (
@@ -138,14 +128,6 @@ export default function FeedbackHistoryTimeline({
             <span className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
               {c.author_name}
             </span>
-            <span
-              className={cn(
-                "px-2 py-0.5 rounded-full text-xs font-semibold border",
-                meta.badgeClass
-              )}
-            >
-              {meta.label}
-            </span>
             {c.feedback_type === "periodic_check" && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60">
                 <ClipboardCheck size={11} />
@@ -155,7 +137,7 @@ export default function FeedbackHistoryTimeline({
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className="text-xs text-zinc-400">
-              {formatKstDateTime(c.created_at)}
+              {formatKstShortDate(c.created_at)}
             </span>
             {canDelete && (
               <button
@@ -163,7 +145,7 @@ export default function FeedbackHistoryTimeline({
                 disabled={deletingId === c.id}
                 onClick={() => handleDelete(c.id)}
                 className="text-zinc-400 hover:text-red-500 transition-colors cursor-pointer disabled:opacity-40"
-                aria-label="코멘트 삭제"
+                aria-label="피드백 삭제"
               >
                 <Trash2 size={13} />
               </button>
@@ -172,7 +154,7 @@ export default function FeedbackHistoryTimeline({
         </div>
 
         {c.content && (
-          <p className="text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed whitespace-pre-line">
+          <p className="text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words">
             {c.content}
           </p>
         )}
@@ -218,60 +200,31 @@ export default function FeedbackHistoryTimeline({
 
   return (
     <section className="space-y-4">
-      {/* 상단 필터 & 작성 버튼 */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5">
-          {(
-            [
-              { key: "all", label: "전체" },
-              { key: "coach", label: "레슨코치" },
-              { key: "trainer", label: "트레이너" },
-              { key: "director", label: "감독" },
-              { key: "periodic_check", label: "정기점검" },
-            ] as { key: RoleFilter; label: string }[]
-          ).map((tab) => {
-            const active = roleFilter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setRoleFilter(tab.key)}
-                className={cn(
-                  "whitespace-nowrap shrink-0 px-3.5 py-1.5 rounded-full text-sm font-semibold border transition-all cursor-pointer",
-                  active
-                    ? "bg-brand-navy text-white border-brand-navy shadow-sm"
-                    : "bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50"
-                )}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
+      {/* 상단 작성 버튼 */}
+      <div className="flex justify-end">
         <button
           type="button"
           onClick={() => onOpenComposer(visibleAnalyses[0]?.id || null)}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold bg-brand-navy text-white hover:opacity-90 transition-opacity shadow-sm cursor-pointer shrink-0"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold bg-brand-navy text-white hover:opacity-90 transition-opacity shadow-sm cursor-pointer shrink-0"
         >
           <MessageSquarePlus size={15} />
-          코멘트 작성
+          피드백 작성
         </button>
       </div>
 
       {needsMigration && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/50 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
-          DB 테이블 설정(`setup_lesson_feedback.sql`) 실행 후 코멘트 작성 및 히스토리 저장이 활성화됩니다.
+          DB 테이블 설정(`setup_lesson_feedback.sql`) 실행 후 피드백 작성 및 히스토리 저장이 활성화됩니다.
         </div>
       )}
 
-      {/* 일반 코멘트 (특정 분석 미연결) */}
+      {/* 일반 피드백 (특정 분석 미연결) */}
       {generalComments.length > 0 && (
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-800 dark:text-zinc-100">
               <MessageSquare size={15} className="text-brand-navy dark:text-brand-navy-light" />
-              일반 진행 코멘트
+              일반 피드백
             </span>
             <button
               type="button"
@@ -300,34 +253,41 @@ export default function FeedbackHistoryTimeline({
                   <button
                     type="button"
                     onClick={() => router.push(`/analysis/${analysis.id}`)}
-                    className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-900 dark:text-zinc-50 hover:text-brand-navy cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2 text-sm font-bold text-zinc-900 dark:text-zinc-50 hover:text-brand-navy cursor-pointer"
                   >
-                    <FileText size={15} className="text-sky-500" />
-                    <span>{formatKstShortDate(analysis.createdAt)} 감독 분석 지시</span>
-                    <ChevronRight size={14} className="text-zinc-400" />
+                    <span className="inline-flex items-center gap-1.5">
+                      <FileText size={15} className="text-sky-500" />
+                      <span>
+                        {formatKstShortDate(analysis.createdAt)}
+                        {analysis.category
+                          ? ` · ${PART_LABELS[analysis.category.toLowerCase()] || analysis.category.toUpperCase()}`
+                          : ""}
+                      </span>
+                    </span>
+                    <ChevronRight size={15} className="text-zinc-400 shrink-0" />
                   </button>
                 </div>
 
-                {/* 코치 / 트레이너 지시 요약 */}
-                <div className="space-y-2 pl-2 border-l-2 border-sky-200 dark:border-sky-800/60">
+                {/* 코치 / 트레이너 내용 요약 */}
+                <div className="space-y-5 pl-2 border-l-2 border-sky-200 dark:border-sky-800/60">
                   {analysis.coachContent.trim() && (
-                    <div className="text-sm text-zinc-700 dark:text-zinc-300">
-                      <span className="font-bold text-blue-600 dark:text-blue-400 mr-1.5">
-                        [코치 지시]
-                      </span>
-                      <span className="whitespace-pre-line line-clamp-3">
-                        {analysis.coachContent}
-                      </span>
+                    <div className="text-sm text-zinc-700 dark:text-zinc-300 space-y-0.5">
+                      <p className="font-bold text-blue-600 dark:text-blue-400">
+                        [코치 내용]
+                      </p>
+                      <p className="line-clamp-2 whitespace-pre-line">
+                        {formatInstructionPreview(analysis.coachContent)}
+                      </p>
                     </div>
                   )}
                   {analysis.trainerContent.trim() && (
-                    <div className="text-sm text-zinc-700 dark:text-zinc-300">
-                      <span className="font-bold text-emerald-600 dark:text-emerald-400 mr-1.5">
-                        [트레이너 지시]
-                      </span>
-                      <span className="whitespace-pre-line line-clamp-3">
-                        {analysis.trainerContent}
-                      </span>
+                    <div className="text-sm text-zinc-700 dark:text-zinc-300 space-y-0.5">
+                      <p className="font-bold text-emerald-600 dark:text-emerald-400">
+                        [트레이너 내용]
+                      </p>
+                      <p className="line-clamp-2 whitespace-pre-line">
+                        {formatInstructionPreview(analysis.trainerContent)}
+                      </p>
                     </div>
                   )}
                 </div>
@@ -339,7 +299,7 @@ export default function FeedbackHistoryTimeline({
                   </div>
                 ) : (
                   <p className="text-sm text-zinc-400 pl-2">
-                    아직 등록된 코치/감독 코멘트가 없습니다.
+                    아직 등록된 코치/감독 피드백이 없습니다.
                   </p>
                 )}
               </div>
@@ -357,7 +317,7 @@ export default function FeedbackHistoryTimeline({
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/30 dark:text-brand-navy-light hover:opacity-80 cursor-pointer"
           >
             <MessageSquarePlus size={14} />
-            첫 코멘트 남기기
+            첫 피드백 남기기
           </button>
         </div>
       ) : null}

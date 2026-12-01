@@ -523,7 +523,7 @@ export default function CoachAthletesPage() {
         <div className="flex items-center gap-2">
           <UserCheck size={24} className="text-brand-navy dark:text-brand-navy-light shrink-0" />
           <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50 tracking-tight">
-            선수별 대시보드
+            Board
           </h1>
         </div>
 

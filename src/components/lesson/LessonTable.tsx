@@ -30,9 +30,10 @@ interface LessonTableProps {
     viewMode?: "list" | "content";
     userRole?: string | null;
     basePath?: string;
+    feedbackCounts?: Record<string, number>;
 }
 
-export function LessonTable({ lessons, totalCount, viewMode = "list", userRole, basePath = "/lessons" }: LessonTableProps) {
+export function LessonTable({ lessons, totalCount, viewMode = "list", userRole, basePath = "/lessons", feedbackCounts }: LessonTableProps) {
     const router = useRouter();
 
     const handleRowClick = (id: string) => {
@@ -48,6 +49,7 @@ export function LessonTable({ lessons, totalCount, viewMode = "list", userRole, 
             <div className="flex flex-col gap-2.5 md:hidden">
                 {lessons.map((lesson) => {
                     const cfg = typeConfig[lesson.type] || typeConfig.etc;
+                    const fbCount = feedbackCounts?.[lesson.id] || 0;
                     return (
                         <button
                             key={lesson.id}
@@ -55,7 +57,7 @@ export function LessonTable({ lessons, totalCount, viewMode = "list", userRole, 
                             className="w-full text-left bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all group"
                         >
                             <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
                                     <div className={cn("w-8 h-8 rounded-full flex items-center justify-center shrink-0", cfg.iconBg, cfg.iconColor)}>
                                         <BookOpen size={16} />
                                     </div>
@@ -66,6 +68,11 @@ export function LessonTable({ lessons, totalCount, viewMode = "list", userRole, 
                                         <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate">{cfg.label}</span>
 
                                         {lesson.is_core_lesson && <span className="text-[10px] font-bold text-white bg-red-500 px-1.5 py-0.5 rounded-md shrink-0 ml-1">핵심</span>}
+                                        {fbCount > 0 && (
+                                            <span className="w-4 h-4 rounded-full bg-brand-navy text-white text-[10px] font-bold flex items-center justify-center shrink-0 ml-0.5">
+                                                {fbCount}
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -101,6 +108,9 @@ export function LessonTable({ lessons, totalCount, viewMode = "list", userRole, 
                         <tr className="bg-zinc-50/50 dark:bg-zinc-800/50 border-b border-zinc-200 dark:border-zinc-700 text-left text-zinc-500 dark:text-zinc-400">
                             <th className="py-2.5 px-4 font-semibold text-center w-16">번호</th>
                             <th className="py-2.5 px-4 font-semibold text-center w-32">유형</th>
+                            {feedbackCounts !== undefined && (
+                                <th className="py-2.5 px-4 font-semibold text-center w-20">피드백</th>
+                            )}
                             <th className="py-2.5 px-4 font-semibold text-center w-32">선수명</th>
                             <th className="py-2.5 px-4 font-semibold text-center w-24">작성자</th>
                             <th className="py-2.5 px-4 font-semibold text-center w-24">날짜</th>
@@ -109,6 +119,7 @@ export function LessonTable({ lessons, totalCount, viewMode = "list", userRole, 
                     <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
                         {lessons.map((lesson, idx) => {
                             const cfg = typeConfig[lesson.type] || typeConfig.etc;
+                            const fbCount = feedbackCounts?.[lesson.id] || 0;
                             return (
                                 <tr
                                     key={lesson.id}
@@ -136,6 +147,17 @@ export function LessonTable({ lessons, totalCount, viewMode = "list", userRole, 
                                             </div>
                                         </div>
                                     </td>
+                                    {feedbackCounts !== undefined && (
+                                        <td className="py-3.5 px-4 text-center">
+                                            {fbCount > 0 ? (
+                                                <span className="font-bold text-brand-navy dark:text-brand-navy-light">
+                                                    {fbCount}
+                                                </span>
+                                            ) : (
+                                                <span className="text-zinc-400 dark:text-zinc-500">-</span>
+                                            )}
+                                        </td>
+                                    )}
                                     <td className="py-3.5 px-4 text-center">
                                         <span className="text-zinc-700 dark:text-zinc-300 font-bold truncate">
                                             {lesson.playerName}

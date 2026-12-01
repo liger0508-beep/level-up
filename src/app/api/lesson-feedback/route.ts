@@ -5,12 +5,24 @@ import {
   sendPushNotification,
   triggerPushRules,
 } from "@/lib/push-notification";
+import { fetchEffectiveMonthlyAssignments } from "@/lib/assignment-sync";
 import { getKstDateStr } from "@/lib/utils";
 
 const DIRECTOR_ROLES = new Set([
   "admin",
   "head_coach",
   "headquarter",
+  "super_admin",
+  "superadmin",
+]);
+
+const STAFF_ROLES = new Set([
+  "coach",
+  "trainer",
+  "head_coach",
+  "admin",
+  "headquarter",
+  "office",
   "super_admin",
   "superadmin",
 ]);
@@ -42,7 +54,7 @@ async function getCurrentStaffUser() {
     .eq("id", user.id)
     .maybeSingle();
 
-  if (!userRow || userRow.role === "athlete" || userRow.role === "parent") {
+  if (!userRow || !STAFF_ROLES.has(userRow.role)) {
     return { error: NextResponse.json({ error: "접근 권한이 없습니다." }, { status: 403 }) };
   }
 
@@ -117,12 +129,33 @@ export async function GET(request: Request) {
     const athleteId = searchParams.get("athleteId");
     const analysisId = searchParams.get("analysisId");
 
+    if (mode === "counts") {
+      const { data: rows, error: countErr } = await supabaseAdmin
+        .from("lesson_feedback_comments")
+        .select("analysis_id")
+        .not("analysis_id", "is", null);
+
+      if (countErr) {
+        if (isMissingTableError(countErr)) {
+          return NextResponse.json({ counts: {}, needsMigration: true });
+        }
+        throw countErr;
+      }
+
+      const counts: Record<string, number> = {};
+      (rows || []).forEach((r: any) => {
+        if (!r.analysis_id) return;
+        counts[r.analysis_id] = (counts[r.analysis_id] || 0) + 1;
+      });
+      return NextResponse.json({ counts, needsMigration: false });
+    }
+
     if (mode === "overview") {
       const currentMonth = getKstDateStr().slice(0, 7);
       const [
         { data: commentsRaw, error: commentsErr },
         { data: athletesData },
-        { data: assignData },
+        { rows: assignData },
         { data: analysesData },
         { data: coachesData },
       ] = await Promise.all([
@@ -137,10 +170,7 @@ export async function GET(request: Request) {
           .eq("role", "athlete")
           .eq("status", "등록")
           .order("name"),
-        supabaseAdmin
-          .from("monthly_athlete_assignments")
-          .select("athlete_id, coach_id")
-          .eq("month", currentMonth),
+        fetchEffectiveMonthlyAssignments(supabaseAdmin, currentMonth),
         supabaseAdmin
           .from("records")
           .select("id, user_id, created_at")
@@ -278,16 +308,17 @@ export async function POST(request: Request) {
     const cleanMedia = Array.isArray(media) ? media : [];
     if (!cleanContent && cleanMedia.length === 0 && !periodic_answers) {
       return NextResponse.json(
-        { error: "코멘트 내용 또는 사진/영상 첨부가 필요합니다." },
+        { error: "피드백 내용 또는 사진/영상 첨부가 필요합니다." },
         { status: 400 }
       );
     }
 
-    const validRole = ["coach", "trainer", "director"].includes(author_role)
-      ? author_role
-      : DIRECTOR_ROLES.has(userRow.role)
-      ? "director"
-      : "coach";
+    const validRole: "coach" | "trainer" | "director" =
+      DIRECTOR_ROLES.has(userRow.role) || (userRow.name || "").includes("성시우")
+        ? "director"
+        : userRow.role === "trainer"
+        ? "trainer"
+        : "coach";
 
     const isDirectorAuthor = validRole === "director";
 
@@ -359,15 +390,15 @@ export async function POST(request: Request) {
       } else {
         // 감독 작성 → 해당 선수 담당 코치에게 푸시
         const currentMonth = getKstDateStr().slice(0, 7);
-        const { data: assignRows } = await supabaseAdmin
-          .from("monthly_athlete_assignments")
-          .select("coach_id")
-          .eq("month", currentMonth)
-          .eq("athlete_id", athlete_id);
+        const { rows: effectiveRows } = await fetchEffectiveMonthlyAssignments(
+          supabaseAdmin,
+          currentMonth
+        );
 
         const targetIds = Array.from(
           new Set(
-            (assignRows || [])
+            (effectiveRows || [])
+              .filter((a: any) => a.athlete_id === athlete_id)
               .map((a: any) => a.coach_id)
               .filter((id: string) => id && id !== userRow.id)
           )
@@ -375,7 +406,7 @@ export async function POST(request: Request) {
 
         await sendPushNotification({
           userIds: targetIds,
-          title: `[감독 코멘트] ${athleteName} 선수`,
+          title: `[감독 피드백] ${athleteName} 선수`,
           body: `${authorName}: ${previewText}`,
           url: "/coach-athletes",
         });
@@ -452,7 +483,7 @@ export async function DELETE(request: Request) {
       .maybeSingle();
 
     if (!target) {
-      return NextResponse.json({ error: "코멘트를 찾을 수 없습니다." }, { status: 404 });
+      return NextResponse.json({ error: "피드백을 찾을 수 없습니다." }, { status: 404 });
     }
 
     if (target.author_id !== userRow.id && !DIRECTOR_ROLES.has(userRow.role)) {

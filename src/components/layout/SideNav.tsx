@@ -41,6 +41,12 @@ const menuItems = [
         href: "/",
     },
     {
+        key: "coach-athletes",
+        title: "Board",
+        icon: UserCheck,
+        href: "/coach-athletes",
+    },
+    {
         key: "lessons",
         title: "레슨",
         icon: BookOpen,
@@ -115,7 +121,7 @@ const menuItems = [
             { key: "attendance", title: "출석 체크", href: "/operations/attendance" },
             { key: "statistics", title: "운영 통계", href: "/admin/statistics" },
             { key: "player-reports", title: "선수 레포트 작성", href: "/admin/player-reports" },
-            { key: "lesson-inspection", title: "레슨 점검 현황", href: "/admin/lesson-inspection" },
+            { key: "lesson-inspection", title: "피드백 관리", href: "/admin/lesson-inspection" },
             { key: "assigned-athletes", title: "담임 선수 배정", href: "/admin/assigned-athletes" },
             { key: "tournament-results", title: "대회 성적 관리", href: "/admin/tournament-results" },
             { key: "lesson-list", title: "스윙 오류 관리", href: "/system/lesson-list" },
@@ -128,7 +134,6 @@ const menuItems = [
         title: "시스템 관리",
         icon: Server,
         subItems: [
-            { key: "coach-athletes", title: "선수별 대시보드", href: "/coach-athletes" },
             { key: "attendance-kiosk", title: "출석체크 번호 입력", href: "/operations/attendance/kiosk" },
             { key: "branches", title: "지점 관리", href: "/system/branches" },
             { key: "athletes", title: "선수 관리", href: "/system/athletes" },
@@ -406,19 +411,19 @@ export function SideNav() {
                         <Home size={18} />
                         <span className="text-[9px] font-bold mt-0.5 leading-none">Home</span>
                     </Link>
+                    <Link href="/coach-athletes" className={cn(
+                        "flex flex-col items-center justify-center min-w-[40px] py-1 rounded-lg transition-all",
+                        pathname.startsWith("/coach-athletes") ? "text-brand-navy dark:text-brand-navy-light" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                    )}>
+                        <UserCheck size={18} />
+                        <span className="text-[9px] font-bold mt-0.5 leading-none">Board</span>
+                    </Link>
                     <Link href="/analysis" className={cn(
                         "flex flex-col items-center justify-center min-w-[40px] py-1 rounded-lg transition-all",
                         pathname.startsWith("/analysis") ? "text-brand-navy dark:text-brand-navy-light" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
                     )}>
                         <LineChart size={18} />
                         <span className="text-[9px] font-bold mt-0.5 leading-none">Analysis</span>
-                    </Link>
-                    <Link href="/training" className={cn(
-                        "flex flex-col items-center justify-center min-w-[40px] py-1 rounded-lg transition-all",
-                        pathname.startsWith("/training") ? "text-brand-navy dark:text-brand-navy-light" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
-                    )}>
-                        <Dumbbell size={18} />
-                        <span className="text-[9px] font-bold mt-0.5 leading-none">Train</span>
                     </Link>
                     <Link href="/scores" className={cn(
                         "flex flex-col items-center justify-center min-w-[40px] py-1 rounded-lg transition-all",

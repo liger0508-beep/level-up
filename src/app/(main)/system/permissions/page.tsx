@@ -148,7 +148,7 @@ const defaultPermissions: MenuPermission[] = [
         permissions: { headquarter: { read: true, write: true }, office: { read: true, write: true }, admin: { read: true, write: true }, coach: { read: true, write: true }, athlete: { read: false, write: false }, parent: { read: false, write: false } }
     },
     {
-        menuKey: "lesson-inspection", label: "레슨 점검 현황", section: "운영/관리",
+        menuKey: "lesson-inspection", label: "피드백 관리", section: "운영/관리",
         permissions: { headquarter: { read: true, write: true }, office: { read: true, write: true }, admin: { read: true, write: true }, coach: { read: true, write: true }, athlete: { read: false, write: false }, parent: { read: false, write: false } }
     },
     {
@@ -178,7 +178,7 @@ const defaultPermissions: MenuPermission[] = [
 
     // 시스템 관리
     {
-        menuKey: "coach-athletes", label: "선수별 대시보드", section: "시스템 관리",
+        menuKey: "coach-athletes", label: "Board", section: "메인",
         permissions: { headquarter: { read: true, write: true }, office: { read: true, write: true }, admin: { read: true, write: true }, coach: { read: true, write: true }, athlete: { read: false, write: false }, parent: { read: false, write: false } }
     },
     {

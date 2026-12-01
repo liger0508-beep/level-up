@@ -10,6 +10,7 @@ import { PlayerLessonHistoryModal } from "@/components/lesson/PlayerLessonHistor
 import { getTodayScheduledItems } from "@/lib/schedule-sync";
 import { DatePickerInput } from "@/components/ui/DatePickerInput";
 import { fetchAthletes } from "@/lib/athlete-sync";
+import { fetchLessonFeedbackCounts } from "@/lib/lesson-feedback-sync";
 import { createClient } from "@/lib/supabase/client";
 import { DatePresets, DatePresetType } from "@/components/ui/DatePresets";
 import { cn, getKstDateStr } from "@/lib/utils";
@@ -102,6 +103,7 @@ export default function AnalysisPage() {
     const [endDate, setEndDate] = useState("");
     const [displayLimit, setDisplayLimit] = useState(20);
     const [userRole, setUserRole] = useState<string | null>(null);
+    const [feedbackCounts, setFeedbackCounts] = useState<Record<string, number>>({});
     const [isLoading, setIsLoading] = useState(true);
     const [viewMode, setViewMode] = useState<"list" | "content">("list");
     const [isPlayerHistoryModalOpen, setIsPlayerHistoryModalOpen] = useState(false);
@@ -187,6 +189,11 @@ export default function AnalysisPage() {
                     .maybeSingle();
                 currentRole = dbUser?.role || "athlete";
                 setUserRole(currentRole);
+                if (["coach", "trainer", "head_coach", "admin", "headquarter", "office", "super_admin", "superadmin"].includes(currentRole)) {
+                    fetchLessonFeedbackCounts()
+                        .then(setFeedbackCounts)
+                        .catch(() => {});
+                }
             }
 
             // Fetch actual lessons from DB is now handled in a separate useEffect for pagination
@@ -599,7 +606,7 @@ export default function AnalysisPage() {
                 <div className="mt-2">
                     {displayedLessons.length > 0 ? (
                         <>
-                            <LessonTable lessons={displayedLessons} totalCount={totalLessonCount} viewMode={viewMode} userRole={userRole} basePath="/analysis" />
+                            <LessonTable lessons={displayedLessons} totalCount={totalLessonCount} viewMode={viewMode} userRole={userRole} basePath="/analysis" feedbackCounts={feedbackCounts} />
                             {totalLessonCount > displayLimit && (
                                 <div className="mt-6 flex justify-center">
                                     <button

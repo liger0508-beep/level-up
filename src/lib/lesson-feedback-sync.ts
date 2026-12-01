@@ -77,6 +77,15 @@ export async function fetchLessonFeedbacks(params: {
   return res.json();
 }
 
+export async function fetchLessonFeedbackCounts(): Promise<Record<string, number>> {
+  const res = await fetch("/api/lesson-feedback?mode=counts", {
+    cache: "no-store",
+  });
+  if (!res.ok) return {};
+  const data = await res.json().catch(() => ({}));
+  return data?.counts || {};
+}
+
 export async function fetchLessonInspectionOverview(): Promise<{
   comments: LessonFeedbackComment[];
   overview: LessonInspectionOverviewRow[];
@@ -109,7 +118,7 @@ export async function createLessonFeedback(payload: {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || "코멘트 저장에 실패했습니다.");
+    throw new Error(err.error || "피드백 저장에 실패했습니다.");
   }
   return res.json();
 }
@@ -129,6 +138,6 @@ export async function deleteLessonFeedback(id: string): Promise<void> {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || "코멘트 삭제에 실패했습니다.");
+    throw new Error(err.error || "피드백 삭제에 실패했습니다.");
   }
 }

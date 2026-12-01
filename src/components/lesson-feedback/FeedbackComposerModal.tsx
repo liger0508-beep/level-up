@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { X, Paperclip, Image as ImageIcon, Video, Send, Loader2, Trash2 } from "lucide-react";
+import { X, Paperclip, Video, Send, Loader2, Trash2 } from "lucide-react";
+import { CleanDropdown } from "@/components/ui/CleanDropdown";
 import { cn } from "@/lib/utils";
 import { uploadFile } from "@/lib/storage-sync";
 import {
@@ -28,6 +29,8 @@ interface FeedbackComposerModalProps {
   onCreated?: (comment: LessonFeedbackComment) => void;
 }
 
+const EMPTY_ANALYSIS_OPTIONS: AnalysisOption[] = [];
+
 export default function FeedbackComposerModal({
   open,
   onClose,
@@ -35,7 +38,7 @@ export default function FeedbackComposerModal({
   athleteName,
   defaultRole = "coach",
   defaultAnalysisId = null,
-  analysisOptions = [],
+  analysisOptions = EMPTY_ANALYSIS_OPTIONS,
   onCreated,
 }: FeedbackComposerModalProps) {
   const [authorRole, setAuthorRole] = useState<FeedbackAuthorRole>(defaultRole);
@@ -47,15 +50,17 @@ export default function FeedbackComposerModal({
   const [errorMsg, setErrorMsg] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const firstAnalysisOptionId = analysisOptions[0]?.id || "";
+
   useEffect(() => {
     if (open) {
       setAuthorRole(defaultRole);
-      setAnalysisId(defaultAnalysisId || analysisOptions[0]?.id || "");
+      setAnalysisId(defaultAnalysisId || firstAnalysisOptionId);
       setContent("");
       setMedia([]);
       setErrorMsg("");
     }
-  }, [open, defaultRole, defaultAnalysisId, analysisOptions]);
+  }, [open, defaultRole, defaultAnalysisId, firstAnalysisOptionId]);
 
   if (!open) return null;
 
@@ -88,7 +93,7 @@ export default function FeedbackComposerModal({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!content.trim() && media.length === 0) {
-      setErrorMsg("코멘트 내용 또는 사진/영상을 추가해 주세요.");
+      setErrorMsg("피드백 내용 또는 사진/영상을 추가해 주세요.");
       return;
     }
 
@@ -124,7 +129,7 @@ export default function FeedbackComposerModal({
         <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100 dark:border-zinc-800">
           <div>
             <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
-              진행 코멘트 작성
+              진행 피드백 작성
             </h3>
             <p className="text-sm text-zinc-500 mt-0.5">{athleteName} 선수</p>
           </div>
@@ -138,58 +143,32 @@ export default function FeedbackComposerModal({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          {/* 작성자 구분 */}
-          <div className="space-y-1.5">
-            <label className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-              작성 구분
-            </label>
-            <div className="flex items-center gap-2 flex-wrap">
-              {(["coach", "trainer", "director"] as FeedbackAuthorRole[]).map((role) => {
-                const active = authorRole === role;
-                return (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={() => setAuthorRole(role)}
-                    className={cn(
-                      "px-3.5 py-1.5 rounded-full text-sm font-semibold border transition-all cursor-pointer",
-                      active
-                        ? "bg-brand-navy text-white border-brand-navy shadow-sm"
-                        : "bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50"
-                    )}
-                  >
-                    {FEEDBACK_ROLE_META[role].label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 연결할 분석 지시 선택 */}
+          {/* 연결할 분석 내용 선택 */}
           {analysisOptions.length > 0 && (
             <div className="space-y-1.5">
               <label className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                연결할 분석 지시
+                연결할 분석 내용
               </label>
-              <select
+              <CleanDropdown
+                fullWidth
                 value={analysisId}
-                onChange={(e) => setAnalysisId(e.target.value)}
-                className="w-full rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/30"
-              >
-                <option value="">일반 코멘트 (특정 분석 미연결)</option>
-                {analysisOptions.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setAnalysisId}
+                options={[
+                  { value: "", label: "일반 피드백 (특정 분석 미연결)" },
+                  ...analysisOptions.map((opt) => ({
+                    value: opt.id,
+                    label: opt.label,
+                  })),
+                ]}
+                buttonClassName="rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 px-3.5 py-2.5 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/30"
+              />
             </div>
           )}
 
-          {/* 코멘트 내용 */}
+          {/* 피드백 내용 */}
           <div className="space-y-1.5">
             <label className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-              코멘트 내용
+              피드백 내용
             </label>
             <textarea
               rows={4}
@@ -200,24 +179,21 @@ export default function FeedbackComposerModal({
             />
           </div>
 
-          {/* 사진 / 영상 첨부 */}
+          {/* 파일 첨부 */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                사진 · 영상 첨부
-              </span>
+            <div className="flex items-center justify-start">
               <button
                 type="button"
                 disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer disabled:opacity-50"
               >
                 {uploading ? (
                   <Loader2 size={14} className="animate-spin" />
                 ) : (
                   <Paperclip size={14} />
                 )}
-                {uploading ? "업로드 중..." : "파일 선택"}
+                {uploading ? "업로드 중..." : "파일 첨부"}
               </button>
               <input
                 ref={fileInputRef}
