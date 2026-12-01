@@ -59,12 +59,6 @@ const menuItems = [
         href: "/analysis",
     },
     {
-        key: "training",
-        title: "훈련",
-        icon: Dumbbell,
-        href: "/training",
-    },
-    {
         key: "challenges",
         title: "챌린지",
         icon: Trophy,

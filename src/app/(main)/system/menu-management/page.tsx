@@ -83,21 +83,6 @@ const initialMenus: MenuItem[] = [
         categories: [],
     },
     {
-        id: "m6",
-        title: "훈련",
-        href: "/training",
-        enabled: true,
-        categories: [
-            { id: "c8", key: "shot", label: "Shot" },
-            { id: "c19", key: "pitch", label: "Pitch" },
-            { id: "c20", key: "bunker", label: "Bunker" },
-            { id: "c21", key: "approach", label: "Approach" },
-            { id: "c9", key: "putt", label: "Putt" },
-            { id: "c10", key: "physical", label: "Physical" },
-            { id: "c22", key: "etc", label: "Etc" },
-        ],
-    },
-    {
         id: "m7",
         title: "상담",
         href: "/consultations",

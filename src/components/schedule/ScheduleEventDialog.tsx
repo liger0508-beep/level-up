@@ -480,30 +480,37 @@ export function ScheduleEventDialog({
         <>
             <div className="fixed inset-0 bg-black/40 z-50 animate-in fade-in duration-300" onClick={onClose} />
 
-            <div className={cn(
-                "fixed z-50",
-                "inset-x-0 bottom-0 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:max-w-md sm:w-full sm:max-h-[90vh]",
-                "animate-slide-up sm:animate-in sm:fade-in sm:duration-300"
-            )}>
-                <div className="bg-white dark:bg-zinc-900 rounded-t-[2.5rem] sm:rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 max-h-[90vh] sm:max-h-[85vh] flex flex-col">
-
-                    {/* Handle bar (mobile) */}
-                    <div className="flex justify-center pt-4 pb-1 sm:hidden">
-                        <div className="w-12 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800" />
-                    </div>
+            <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100%-2rem)] max-w-md max-h-[85vh] animate-in fade-in zoom-in-95 duration-200">
+                <div className="bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl border border-zinc-200 dark:border-zinc-800 max-h-[85vh] flex flex-col">
 
                     {/* Header */}
-                    <div className="flex-shrink-0 flex items-center justify-between px-6 py-4 border-b border-zinc-100 dark:border-zinc-800">
+                    <div className="flex-shrink-0 flex items-center justify-between gap-2 px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800">
                         <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
                             {editEvent ? (isAthleteEditOnly ? "일정 날짜·시간 변경" : "예약 수정") : "예약 등록"}
                         </h2>
-                        <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
-                            <X size={20} className="text-zinc-500" />
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                                type="button"
+                                onClick={handleSave}
+                                disabled={isSaveDisabled}
+                                title={!startSlot ? "시간을 선택해주세요" : (currentRole === "athlete" && !coachName) ? "담당 코치를 선택해주세요" : (currentRole === "athlete" && isSlotOccupied) ? "선택하신 시간대에 코치 일정이 있어 예약할 수 없습니다" : !effectiveTitle ? "선수 또는 제목을 입력해주세요" : ""}
+                                className={cn(
+                                    "px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-colors shadow-sm",
+                                    !isSaveDisabled
+                                        ? "bg-brand-red text-white hover:bg-brand-red-dark cursor-pointer"
+                                        : "bg-zinc-200 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-600 cursor-not-allowed"
+                                )}
+                            >
+                                {editEvent ? "수정" : "예약"}
+                            </button>
+                            <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer">
+                                <X size={20} className="text-zinc-500" />
+                            </button>
+                        </div>
                     </div>
 
                     {/* Form (scrollable) */}
-                    <div className="px-3 sm:px-5 py-3 pb-8 flex flex-col gap-3 overflow-y-auto flex-1 min-h-0">
+                    <div className="px-4 sm:px-5 py-3 pb-6 flex flex-col gap-3 overflow-y-auto flex-1 min-h-0">
 
                         {/* 1. Reservation type */}
                         <div>
@@ -939,48 +946,23 @@ export function ScheduleEventDialog({
 
                     </div>
 
-                    {/* Footer (Bottom-right action buttons) */}
-                    <div className="flex-shrink-0 flex items-center justify-between px-6 py-3.5 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900 sm:rounded-b-2xl">
-                        <div>
-                            {!isAthleteEditOnly && editEvent && onDelete && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        if (confirm("예약을 삭제하시겠습니까?")) {
-                                            onDelete(editEvent.id);
-                                            onClose();
-                                        }
-                                    }}
-                                    className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-                                >
-                                    삭제
-                                </button>
-                            )}
-                        </div>
-                        <div className="flex items-center gap-2">
+                    {/* Footer (Delete only when editing) */}
+                    {!isAthleteEditOnly && editEvent && onDelete && (
+                        <div className="flex-shrink-0 flex items-center justify-start px-5 py-3 border-t border-zinc-100 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900 rounded-b-2xl">
                             <button
                                 type="button"
-                                onClick={onClose}
-                                className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                                onClick={() => {
+                                    if (confirm("예약을 삭제하시겠습니까?")) {
+                                        onDelete(editEvent.id);
+                                        onClose();
+                                    }
+                                }}
+                                className="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors cursor-pointer"
                             >
-                                취소
-                            </button>
-                            <button
-                                type="button"
-                                onClick={handleSave}
-                                disabled={isSaveDisabled}
-                                title={!startSlot ? "시간을 선택해주세요" : (currentRole === "athlete" && !coachName) ? "담당 코치를 선택해주세요" : (currentRole === "athlete" && isSlotOccupied) ? "선택하신 시간대에 코치 일정이 있어 예약할 수 없습니다" : !effectiveTitle ? "선수 또는 제목을 입력해주세요" : ""}
-                                className={cn(
-                                    "px-5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors shadow-sm",
-                                    !isSaveDisabled
-                                        ? "bg-brand-red text-white hover:bg-brand-red-dark"
-                                        : "bg-zinc-200 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-600 cursor-not-allowed"
-                                )}
-                            >
-                                {editEvent ? "수정" : "예약"}
+                                삭제
                             </button>
                         </div>
-                    </div>
+                    )}
                 </div>
             </div>
         </>

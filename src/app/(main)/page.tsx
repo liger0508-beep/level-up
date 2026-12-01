@@ -46,7 +46,6 @@ import { PageTitle, SectionTitle, LabelText } from "@/components/ui/Typography";
 const ALL_SHORTCUTS = [
   { id: "lessons", title: "레슨", icon: BookOpen, color: "bg-blue-50 border-transparent text-blue-500 dark:bg-blue-500/10 dark:border-transparent dark:text-blue-400", href: "/lessons" },
   { id: "analysis", title: "분석", icon: LineChart, color: "bg-indigo-50 border-transparent text-indigo-500 dark:bg-indigo-500/10 dark:border-transparent dark:text-indigo-400", href: "/analysis" },
-  { id: "training", title: "훈련", icon: Dumbbell, color: "bg-emerald-50 border-transparent text-emerald-500 dark:bg-emerald-500/10 dark:border-transparent dark:text-emerald-400", href: "/training" },
   { id: "challenges", title: "챌린지", icon: Trophy, color: "bg-rose-50 border-transparent text-rose-500 dark:bg-rose-500/10 dark:border-transparent dark:text-rose-400", href: "/training/challenges" },
   { id: "tournament-schedule", title: "대회 스케쥴", icon: Calendar, color: "bg-teal-50 border-transparent text-teal-500 dark:bg-teal-500/10 dark:border-transparent dark:text-teal-400", href: "/admin/tournament-schedule" },
   { id: "tournament-results", title: "대회 결과", icon: Award, color: "bg-amber-50 border-transparent text-amber-500 dark:bg-amber-500/10 dark:border-transparent dark:text-amber-400", href: "/admin/tournament-results" },
@@ -757,7 +756,7 @@ export default function Home() {
             </div>
           </Link>
 
-          <Link href="/training" className="block bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all group">
+          <div className="block bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm">
             <div className="flex items-center gap-2 mb-2">
               <div className="w-8 h-8 rounded-full bg-zinc-50 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 shrink-0">
                 <Dumbbell size={16} />
@@ -766,7 +765,7 @@ export default function Home() {
             </div>
             <div className="flex items-baseline justify-between">
               <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 pl-[40px]">오늘까지의 훈련 완료율</span>
-              <span className="text-[20px] sm:text-[26px] font-black text-zinc-900 dark:text-zinc-50 group-hover:text-brand-navy transition-colors">
+              <span className="text-[20px] sm:text-[26px] font-black text-zinc-900 dark:text-zinc-50">
                 {isLoading ? (
                   <div className="w-5 h-5 border-2 border-brand-navy border-t-transparent rounded-full animate-spin inline-block ml-2" />
                 ) : (
@@ -774,7 +773,7 @@ export default function Home() {
                 )}
               </span>
             </div>
-          </Link>
+          </div>
 
           <Link href="/scores" className="block bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all group">
             <div className="flex items-center gap-2 mb-2">
