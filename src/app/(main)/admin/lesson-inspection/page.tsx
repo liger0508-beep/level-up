@@ -205,7 +205,7 @@ export default function LessonInspectionPage() {
                 피드백 관리
               </h1>
               <p className="text-sm text-zinc-500 mt-0.5">
-                코치 · 트레이너 진행 피드백 현황을 한눈에 확인합니다.
+                코치 · 트레이너 피드백 현황을 한눈에 확인합니다.
               </p>
             </div>
           </div>

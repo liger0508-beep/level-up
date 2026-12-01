@@ -129,7 +129,7 @@ export default function FeedbackComposerModal({
         <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100 dark:border-zinc-800">
           <div>
             <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
-              진행 피드백 작성
+              피드백 작성
             </h3>
             <p className="text-sm text-zinc-500 mt-0.5">{athleteName} 선수</p>
           </div>

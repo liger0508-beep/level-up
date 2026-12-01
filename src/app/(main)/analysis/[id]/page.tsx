@@ -739,7 +739,7 @@ export default function AnalysisDetailPage() {
                         <div className="space-y-3 pt-4">
                             <div className="flex items-center justify-between px-1 gap-2">
                                 <SectionTitle>
-                                    <MessageSquare size={20} className="text-indigo-500" /> 진행 피드백
+                                    <MessageSquare size={20} className="text-indigo-500" /> 피드백
                                 </SectionTitle>
                                 <button
                                     type="button"
@@ -820,7 +820,7 @@ export default function AnalysisDetailPage() {
                                 </div>
                             ) : (
                                 <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-5 py-4 rounded-3xl text-sm text-zinc-400">
-                                    아직 등록된 진행 피드백이 없습니다.
+                                    아직 등록된 피드백이 없습니다.
                                 </div>
                             )}
                         </div>

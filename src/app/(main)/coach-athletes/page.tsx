@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   UserCheck,
@@ -13,6 +13,8 @@ import {
   Flag,
   LayoutDashboard,
   List,
+  Search,
+  X,
 } from "lucide-react";
 import { cn, getKstDateStr } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
@@ -160,6 +162,11 @@ export default function CoachAthletesPage() {
   const [viewMode, setViewMode] = useState<"dashboard" | "activities">("dashboard");
   const [selectedKind, setSelectedKind] = useState<ActivityKind | "all">("all");
   const [activities, setActivities] = useState<ActivityItem[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchContainerRef = useRef<HTMLDivElement | null>(null);
+  const pendingSearchedAthleteRef = useRef<string | null>(null);
 
   // Initial load: current user, coaches, active athletes, assignments
   useEffect(() => {
@@ -175,7 +182,7 @@ export default function CoachAthletesPage() {
           supabase.auth.getUser(),
           supabase
             .from("users")
-            .select("id, name, branch")
+            .select("id, name, branch, status")
             .eq("role", "coach")
             .order("name"),
           supabase
@@ -187,21 +194,31 @@ export default function CoachAthletesPage() {
           fetchEffectiveMonthlyAssignments(supabase, getKstDateStr().slice(0, 7)),
         ]);
 
-        const cleanCoaches: CoachItem[] = (coachesData || []).filter(
-          (c: any) =>
-            c.name !== "슈퍼관리자" &&
-            c.name !== "전체 관리자" &&
-            c.name !== "성시우" &&
-            c.name !== "성시우 감독"
-        );
-        setCoaches(cleanCoaches);
-
         const aMap: Record<string, AthleteItem> = {};
         (athletesData || []).forEach((a: any) => {
           aMap[a.id] = { id: a.id, name: a.name, branch: a.branch };
         });
         setAthletesMap(aMap);
-        setAssignments((assignData || []).filter((x: any) => x.coach_id && x.athlete_id));
+
+        const validAssignments = (assignData || []).filter(
+          (x: any) => x.coach_id && x.athlete_id && aMap[x.athlete_id]
+        );
+        setAssignments(validAssignments);
+
+        const assignedCoachIds = new Set(validAssignments.map((x: any) => x.coach_id));
+
+        const cleanCoaches: CoachItem[] = (coachesData || []).filter(
+          (c: any) =>
+            c.status !== "휴직" &&
+            c.status !== "퇴직" &&
+            c.status !== "비활성화" &&
+            c.name !== "슈퍼관리자" &&
+            c.name !== "전체 관리자" &&
+            c.name !== "성시우" &&
+            c.name !== "성시우 감독" &&
+            assignedCoachIds.has(c.id)
+        );
+        setCoaches(cleanCoaches);
 
         const uid = authRes?.user?.id;
         if (uid) {
@@ -267,6 +284,17 @@ export default function CoachAthletesPage() {
 
   // Select the first assigned athlete when coach changes or athletes load
   useEffect(() => {
+    const pendingId = pendingSearchedAthleteRef.current;
+    if (pendingId) {
+      if (assignedAthletes.some((a) => a.id === pendingId)) {
+        pendingSearchedAthleteRef.current = null;
+        setSelectedAthleteId(pendingId);
+        return;
+      }
+      if (!selectedCoachId && athletesMap[pendingId]) {
+        return;
+      }
+    }
     if (assignedAthletes.length > 0) {
       setSelectedAthleteId((prev) =>
         assignedAthletes.some((a) => a.id === prev) ? prev : assignedAthletes[0].id
@@ -274,7 +302,51 @@ export default function CoachAthletesPage() {
     } else {
       setSelectedAthleteId("");
     }
-  }, [selectedCoachId, assignedAthletes]);
+  }, [selectedCoachId, assignedAthletes, athletesMap]);
+
+  // Close search popover when clicking outside
+  useEffect(() => {
+    if (!searchOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(e.target as Node)
+      ) {
+        setSearchOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [searchOpen]);
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const allAthletes = Object.values(athletesMap).sort((a, b) =>
+      a.name.localeCompare(b.name, "ko")
+    );
+    const filtered = q
+      ? allAthletes.filter((a) => a.name.toLowerCase().includes(q))
+      : allAthletes;
+    return filtered.slice(0, 30).map((athlete) => {
+      const assign = assignments.find(
+        (x) => x.athlete_id === athlete.id && coaches.some((c) => c.id === x.coach_id)
+      );
+      const coach = assign ? coaches.find((c) => c.id === assign.coach_id) : undefined;
+      return {
+        athlete,
+        coachId: coach?.id || "",
+        coachName: coach?.name || "",
+      };
+    });
+  }, [searchQuery, athletesMap, assignments, coaches]);
+
+  function handleSelectSearchedAthlete(athleteId: string, coachId: string) {
+    pendingSearchedAthleteRef.current = athleteId;
+    setSelectedCoachId(coachId);
+    setSelectedAthleteId(athleteId);
+    setSearchQuery("");
+    setSearchOpen(false);
+  }
 
   // Persist selected coach and athlete across detail navigation & back
   useEffect(() => {
@@ -520,11 +592,88 @@ export default function CoachAthletesPage() {
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 pb-24">
       <main className="max-w-5xl mx-auto px-4 sm:px-8 py-10 space-y-6">
         {/* Header */}
-        <div className="flex items-center gap-2">
-          <UserCheck size={24} className="text-brand-navy dark:text-brand-navy-light shrink-0" />
-          <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50 tracking-tight">
-            Board
-          </h1>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 shrink-0">
+            <UserCheck size={24} className="text-brand-navy dark:text-brand-navy-light shrink-0" />
+            <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50 tracking-tight">
+              Board
+            </h1>
+          </div>
+
+          <div ref={searchContainerRef} className="relative flex items-center justify-end">
+            {!searchOpen ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchOpen(true);
+                  setTimeout(() => searchInputRef.current?.focus(), 0);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-semibold bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 shadow-sm transition-all cursor-pointer"
+              >
+                <Search size={14} />
+                검색
+              </button>
+            ) : (
+              <div className="flex items-center gap-1.5 bg-white dark:bg-zinc-900 border border-brand-navy/40 dark:border-brand-navy-light/40 rounded-full px-3 py-1.5 shadow-sm w-52 sm:w-64">
+                <Search size={14} className="text-zinc-400 shrink-0" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setSearchOpen(false);
+                      setSearchQuery("");
+                    } else if (e.key === "Enter" && searchResults.length > 0) {
+                      e.preventDefault();
+                      const first = searchResults[0];
+                      handleSelectSearchedAthlete(first.athlete.id, first.coachId);
+                    }
+                  }}
+                  placeholder="선수명 입력"
+                  className="w-full bg-transparent text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSearchOpen(false);
+                  }}
+                  className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer shrink-0"
+                  aria-label="검색 닫기"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+
+            {searchOpen && searchQuery.trim().length > 0 && (
+              <div className="absolute right-0 top-full mt-2 w-60 sm:w-72 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl z-30 max-h-72 overflow-y-auto py-1.5">
+                {searchResults.length > 0 ? (
+                  searchResults.map(({ athlete, coachId, coachName }) => (
+                    <button
+                      key={athlete.id}
+                      type="button"
+                      onClick={() => handleSelectSearchedAthlete(athlete.id, coachId)}
+                      className="w-full px-3.5 py-2 text-left text-sm flex items-center justify-between hover:bg-zinc-50 dark:hover:bg-zinc-800/70 transition-colors cursor-pointer"
+                    >
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        {athlete.name}
+                      </span>
+                      {coachName && (
+                        <span className="text-xs text-zinc-400">{coachName}</span>
+                      )}
+                    </button>
+                  ))
+                ) : (
+                  <p className="px-3.5 py-3 text-xs text-zinc-400 text-center">
+                    일치하는 선수가 없습니다.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* 1. Top Coach Selection Pills (same style as Lessons part buttons) */}
@@ -536,7 +685,10 @@ export default function CoachAthletesPage() {
                 <button
                   key={coach.id}
                   type="button"
-                  onClick={() => setSelectedCoachId(coach.id)}
+                  onClick={() => {
+                    pendingSearchedAthleteRef.current = null;
+                    setSelectedCoachId(coach.id);
+                  }}
                   className={cn(
                     "whitespace-nowrap shrink-0 px-4 py-2 rounded-full text-sm font-semibold border transition-all duration-200 cursor-pointer",
                     active
