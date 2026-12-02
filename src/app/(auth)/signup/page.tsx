@@ -9,6 +9,7 @@ export default function SignupPage(props: { searchParams: Promise<{ [key: string
     const [passwordError, setPasswordError] = useState('');
     const [selectedRole, setSelectedRole] = useState('athlete');
     const [phone, setPhone] = useState('');
+    const [parentPhone, setParentPhone] = useState('');
     const [isVerifying, setIsVerifying] = useState(false);
     
     // Privacy policy state
@@ -33,14 +34,22 @@ export default function SignupPage(props: { searchParams: Promise<{ [key: string
         setAgreements(prev => ({ ...prev, [key]: e.target.checked }));
     };
 
-    const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        let value = e.target.value.replace(/[^0-9]/g, '');
+    const formatPhoneNumber = (raw: string) => {
+        let value = raw.replace(/[^0-9]/g, '');
         if (value.length > 3 && value.length <= 7) {
             value = value.replace(/^(\d{3})(\d{1,4})$/, '$1-$2');
         } else if (value.length > 7) {
             value = value.replace(/^(\d{3})(\d{3,4})(\d{1,4})$/, '$1-$2-$3');
         }
-        setPhone(value.slice(0, 13)); // Limit to max 13 characters (e.g. 010-1234-5678)
+        return value.slice(0, 13);
+    };
+
+    const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        setPhone(formatPhoneNumber(e.target.value));
+    };
+
+    const handleParentPhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        setParentPhone(formatPhoneNumber(e.target.value));
     };
 
     const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -85,8 +94,9 @@ export default function SignupPage(props: { searchParams: Promise<{ [key: string
                     return;
                 }
 
-                // Override name with parent display name
+                // Override name with parent display name and phone with parent's own phone
                 formData.set('name', verifyData.parentDisplayName);
+                formData.set('phone', parentPhone);
                 // Append athlete_id to pass it to the server action
                 formData.append('athlete_id', verifyData.athleteId);
             }
@@ -158,7 +168,7 @@ export default function SignupPage(props: { searchParams: Promise<{ [key: string
             </div>
             <div className="flex flex-col gap-2">
                 <label className="text-sm font-semibold text-zinc-700 dark:text-zinc-300" htmlFor="branch">
-                    지점
+                    {selectedRole === 'parent' ? '선수 지점' : '지점'}
                 </label>
                 <select
                     className="rounded-lg px-4 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 transition-all text-sm appearance-none font-medium"
@@ -170,9 +180,25 @@ export default function SignupPage(props: { searchParams: Promise<{ [key: string
                     <option value="구미점">구미점</option>
                 </select>
             </div>
+            {selectedRole === 'parent' && (
+                <div className="flex flex-col gap-2">
+                    <label className="text-sm font-semibold text-zinc-700 dark:text-zinc-300" htmlFor="parentPhone">
+                        학부모 휴대폰 번호
+                    </label>
+                    <input
+                        className="rounded-lg px-4 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 transition-all text-sm placeholder:text-zinc-400"
+                        name="parentPhone"
+                        placeholder="010-0000-0000"
+                        required
+                        type="tel"
+                        value={parentPhone}
+                        onChange={handleParentPhoneChange}
+                    />
+                </div>
+            )}
             <div className="flex flex-col gap-2 relative">
                 <label className="text-sm font-semibold text-zinc-700 dark:text-zinc-300" htmlFor="email">
-                    이메일
+                    {selectedRole === 'parent' ? '학부모 이메일' : '이메일'}
                 </label>
                 <input
                     className="rounded-lg px-4 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-zinc-100 transition-all text-sm placeholder:text-zinc-400"

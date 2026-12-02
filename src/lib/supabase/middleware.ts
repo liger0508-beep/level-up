@@ -43,6 +43,7 @@ export async function updateSession(request: NextRequest) {
         !request.nextUrl.pathname.startsWith('/find-id') && 
         !request.nextUrl.pathname.startsWith('/forgot-password') && 
         !request.nextUrl.pathname.startsWith('/auth') && 
+        !request.nextUrl.pathname.startsWith('/api/auth') && 
         !request.nextUrl.pathname.startsWith('/public') && 
         !request.nextUrl.pathname.startsWith('/privacy') && 
         !request.nextUrl.pathname.startsWith('/kiosk') && 

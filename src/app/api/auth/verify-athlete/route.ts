@@ -19,13 +19,22 @@ export async function POST(request: Request) {
             process.env.SUPABASE_SERVICE_ROLE_KEY!
         );
 
+        const trimmedName = String(name).trim();
+        const numericPhone = String(phone).replace(/[^0-9]/g, '');
+        const formattedPhone = numericPhone.length === 11
+            ? numericPhone.replace(/^(\d{3})(\d{4})(\d{4})$/, '$1-$2-$3')
+            : numericPhone.length === 10
+                ? numericPhone.replace(/^(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3')
+                : String(phone).trim();
+        const phoneCandidates = Array.from(new Set([String(phone).trim(), numericPhone, formattedPhone].filter(Boolean)));
+
         // 1. Find the athlete
         const { data: athletes, error: athleteError } = await supabase
             .from('users')
             .select('id, name')
             .eq('role', 'athlete')
-            .eq('name', name)
-            .eq('phone', phone)
+            .eq('name', trimmedName)
+            .in('phone', phoneCandidates)
             .eq('branch', branch);
 
         if (athleteError) {

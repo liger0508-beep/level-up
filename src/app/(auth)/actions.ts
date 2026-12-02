@@ -54,25 +54,37 @@ export async function signup(formData: FormData) {
     const role = formData.get('role') as string
     const phone = formData.get('phone') as string
     const branch = formData.get('branch') as string
+    const athleteId = (formData.get('athlete_id') as string) || null
     const marketingAgreed = formData.get('marketing_agreed') === 'true'
     // 중복 확인 (이름 또는 전화번호 중 하나라도 같으면 차단)
     const adminSupabase = await createAdminClient()
-    const { data: existingUser } = await adminSupabase
+    const { data: existingByName } = await adminSupabase
         .from('users')
-        .select('id, name, phone')
-        .or(`name.eq.${name},phone.eq.${phone}`)
+        .select('id')
+        .eq('name', name)
         .limit(1)
         .maybeSingle()
 
-    if (existingUser) {
-        if (existingUser.name === name) {
-            redirect(`/signup?message=${encodeURIComponent('동일한 이름으로 가입된 계정이 이미 존재합니다. (동명이인 불가)')}`)
-        } else {
+    if (existingByName) {
+        redirect(`/signup?message=${encodeURIComponent('동일한 이름으로 가입된 계정이 이미 존재합니다. (동명이인 불가)')}`)
+    }
+
+    if (phone) {
+        const numericPhone = phone.replace(/[^0-9]/g, '')
+        const phoneCandidates = Array.from(new Set([phone, numericPhone].filter(Boolean)))
+        const { data: existingByPhone } = await adminSupabase
+            .from('users')
+            .select('id')
+            .in('phone', phoneCandidates)
+            .limit(1)
+            .maybeSingle()
+
+        if (existingByPhone) {
             redirect(`/signup?message=${encodeURIComponent('동일한 전화번호로 가입된 계정이 이미 존재합니다.')}`)
         }
     }
 
-    const { error } = await supabase.auth.signUp({
+    const { data: signUpData, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
@@ -82,6 +94,7 @@ export async function signup(formData: FormData) {
                 phone,
                 branch,
                 is_marketing_agreed: marketingAgreed,
+                ...(athleteId ? { athlete_id: athleteId } : {}),
             },
         },
     })
@@ -92,6 +105,22 @@ export async function signup(formData: FormData) {
             errorMessage = '이미 가입된 이메일입니다.'
         }
         redirect(`/signup?message=${encodeURIComponent(`회원가입 중 오류가 발생했습니다: ${errorMessage}`)}`)
+    }
+
+    if (role === 'parent' && athleteId && signUpData?.user?.id) {
+        const { data: existingMapping } = await adminSupabase
+            .from('parent_athlete_mappings')
+            .select('id')
+            .eq('parent_id', signUpData.user.id)
+            .eq('athlete_id', athleteId)
+            .limit(1)
+            .maybeSingle()
+
+        if (!existingMapping) {
+            await adminSupabase
+                .from('parent_athlete_mappings')
+                .insert([{ parent_id: signUpData.user.id, athlete_id: athleteId }])
+        }
     }
 
     revalidatePath('/', 'layout')

@@ -606,7 +606,14 @@ export default function AnalysisPage() {
                 <div className="mt-2">
                     {displayedLessons.length > 0 ? (
                         <>
-                            <LessonTable lessons={displayedLessons} totalCount={totalLessonCount} viewMode={viewMode} userRole={userRole} basePath="/analysis" feedbackCounts={feedbackCounts} />
+                            <LessonTable
+                                lessons={displayedLessons}
+                                totalCount={totalLessonCount}
+                                viewMode={viewMode}
+                                userRole={userRole}
+                                basePath="/analysis"
+                                feedbackCounts={userRole && ["coach", "trainer", "head_coach", "admin", "headquarter", "office", "super_admin", "superadmin"].includes(userRole) ? feedbackCounts : undefined}
+                            />
                             {totalLessonCount > displayLimit && (
                                 <div className="mt-6 flex justify-center">
                                     <button
