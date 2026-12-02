@@ -229,7 +229,7 @@ export default function LessonInspectionPage() {
         )}
 
         {/* KPI Summary */}
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() => {
@@ -237,16 +237,16 @@ export default function LessonInspectionPage() {
               setOnlyToday(false);
             }}
             className={cn(
-              "text-left bg-white dark:bg-zinc-900 border rounded-3xl p-4 shadow-sm transition-all cursor-pointer",
+              "text-left bg-white dark:bg-zinc-900 border rounded-3xl p-3 sm:p-4 shadow-sm transition-all cursor-pointer min-w-0",
               onlyUnread
                 ? "border-brand-navy ring-1 ring-brand-navy/20"
                 : "border-zinc-200 dark:border-zinc-800 hover:border-zinc-300"
             )}
           >
-            <p className="text-sm font-semibold text-zinc-500">안 읽은 피드백</p>
-            <p className="text-2xl font-black text-brand-navy dark:text-brand-navy-light mt-1 text-right">
+            <p className="text-[11px] sm:text-sm font-semibold text-zinc-500 whitespace-nowrap tracking-tight">안 읽은 피드백</p>
+            <p className="text-xl sm:text-2xl font-black text-brand-navy dark:text-brand-navy-light mt-1 text-right">
               {unreadCount}
-              <span className="text-sm font-semibold text-zinc-400 ml-1">건</span>
+              <span className="text-xs sm:text-sm font-semibold text-zinc-400 ml-1">건</span>
             </p>
           </button>
           <button
@@ -256,27 +256,27 @@ export default function LessonInspectionPage() {
               setOnlyUnread(false);
             }}
             className={cn(
-              "text-left bg-white dark:bg-zinc-900 border rounded-3xl p-4 shadow-sm transition-all cursor-pointer",
+              "text-left bg-white dark:bg-zinc-900 border rounded-3xl p-3 sm:p-4 shadow-sm transition-all cursor-pointer min-w-0",
               onlyToday
                 ? "border-brand-navy ring-1 ring-brand-navy/20"
                 : "border-zinc-200 dark:border-zinc-800 hover:border-zinc-300"
             )}
           >
-            <p className="text-sm font-semibold text-zinc-500">오늘 등록 피드백</p>
-            <p className="text-2xl font-black text-zinc-900 dark:text-zinc-50 mt-1 text-right">
+            <p className="text-[11px] sm:text-sm font-semibold text-zinc-500 whitespace-nowrap tracking-tight">오늘 등록 피드백</p>
+            <p className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-zinc-50 mt-1 text-right">
               {todayCount}
-              <span className="text-sm font-semibold text-zinc-400 ml-1">건</span>
+              <span className="text-xs sm:text-sm font-semibold text-zinc-400 ml-1">건</span>
             </p>
           </button>
           <button
             type="button"
             onClick={() => setShowNoFeedbackModal(true)}
-            className="text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-brand-navy/40 rounded-3xl p-4 shadow-sm transition-all cursor-pointer"
+            className="text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-brand-navy/40 rounded-3xl p-3 sm:p-4 shadow-sm transition-all cursor-pointer min-w-0"
           >
-            <p className="text-sm font-semibold text-zinc-500">미피드백 선수</p>
-            <p className="text-2xl font-black text-zinc-900 dark:text-zinc-50 mt-1 text-right">
+            <p className="text-[11px] sm:text-sm font-semibold text-zinc-500 whitespace-nowrap tracking-tight">미피드백 선수</p>
+            <p className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-zinc-50 mt-1 text-right">
               {noFeedbackAthletes.length}
-              <span className="text-sm font-semibold text-zinc-400 ml-1">명</span>
+              <span className="text-xs sm:text-sm font-semibold text-zinc-400 ml-1">명</span>
             </p>
           </button>
         </div>
@@ -409,7 +409,13 @@ export default function LessonInspectionPage() {
                     </div>
 
                     {c.content && (
-                      <p className="text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words">
+                      <p
+                        onClick={() => c.analysis_id && router.push(`/analysis/${c.analysis_id}`)}
+                        className={cn(
+                          "text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words",
+                          c.analysis_id && "cursor-pointer hover:opacity-80 transition-opacity"
+                        )}
+                      >
                         {c.content}
                       </p>
                     )}

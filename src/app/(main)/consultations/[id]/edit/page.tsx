@@ -137,7 +137,7 @@ export default function EditConsultationPage() {
                         router.replace("/");
                         return;
                     }
-                    if (dbUser.role !== 'coach' && dbUser.role !== 'admin' && dbUser.role !== 'super_admin' && dbUser.role !== 'superadmin') {
+                    if (!['coach', 'admin', 'headquarter', 'super_admin', 'superadmin'].includes(dbUser.role)) {
                         alert("상담 수정 권한이 없습니다.");
                         router.replace("/");
                     }

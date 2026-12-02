@@ -15,6 +15,8 @@ import {
   List,
   Search,
   X,
+  ChevronRight,
+  ChevronDown,
 } from "lucide-react";
 import { cn, getKstDateStr } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
@@ -23,6 +25,7 @@ import AthleteDashboard from "@/components/coach-athletes/AthleteDashboard";
 
 type ActivityKind =
   | "analysis"
+  | "feedback"
   | "lesson"
   | "training"
   | "challenge"
@@ -47,6 +50,8 @@ interface ActivityItem {
   kind: ActivityKind;
   kindLabel: string;
   title: string;
+  body?: string;
+  categoryLabel?: string;
   athleteId: string;
   athleteName: string;
   actorName: string;
@@ -64,6 +69,12 @@ const KIND_META: Record<
     icon: LineChart,
     iconBg: "bg-orange-50 dark:bg-orange-950/30",
     iconColor: "text-orange-500",
+  },
+  feedback: {
+    label: "피드백",
+    icon: MessageSquare,
+    iconBg: "bg-indigo-50 dark:bg-indigo-950/30",
+    iconColor: "text-indigo-500",
   },
   lesson: {
     label: "레슨",
@@ -145,6 +156,67 @@ function stripAthleteName(rawTitle: string | null | undefined, athleteName: stri
     .trim();
 }
 
+function extractAnalysisOverviewPreview(rawContent: string): string {
+  if (!rawContent) return "";
+  let text = String(rawContent);
+  const memoIdx = text.indexOf("[메모]");
+  if (memoIdx !== -1) text = text.slice(0, memoIdx).trim();
+
+  const coachIdx = text.indexOf("[분석 내용 - 코치]");
+  if (coachIdx !== -1) {
+    let coachText = text.slice(coachIdx + "[분석 내용 - 코치]".length).trim();
+    const stopMarkers = ["[분석 내용 - 트레이너]", "[트레이너 내용]", "[교정 후]"];
+    let cutIdx = coachText.length;
+    for (const marker of stopMarkers) {
+      const idx = coachText.indexOf(marker);
+      if (idx !== -1 && idx < cutIdx) cutIdx = idx;
+    }
+    coachText = coachText.slice(0, cutIdx).trim();
+    const bracketIdx = coachText.indexOf("[");
+    if (bracketIdx > 0) coachText = coachText.slice(0, bracketIdx).trim();
+    coachText = coachText.replace(/^[^\n,]*코치님[,:\s]*/, "").trim();
+    const coreEndMatch = coachText.match(/핵심입니다\.?/);
+    if (coreEndMatch && coreEndMatch.index !== undefined) {
+      coachText = coachText.slice(0, coreEndMatch.index + coreEndMatch[0].length).trim();
+    }
+    if (coachText) return coachText;
+  }
+
+  let playerText = text;
+  if (coachIdx !== -1) playerText = playerText.slice(0, coachIdx).trim();
+  const trainerIdx = playerText.indexOf("[분석 내용 - 트레이너]");
+  if (trainerIdx !== -1) playerText = playerText.slice(0, trainerIdx).trim();
+  const afterIdx = playerText.indexOf("[교정 후]");
+  if (afterIdx !== -1) playerText = playerText.slice(0, afterIdx).trim();
+
+  const playerMarker = "[분석 내용 - 선수]";
+  const playerIdx = playerText.indexOf(playerMarker);
+  if (playerIdx !== -1) {
+    playerText = playerText.slice(playerIdx + playerMarker.length).trim();
+  } else if (playerText.indexOf("[목표 설정]") !== -1) {
+    return "";
+  }
+
+  const paragraphs = playerText
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (paragraphs.length === 0) return "";
+
+  const firstParagraph = paragraphs[0];
+  const isGreeting =
+    /정리해줄게/.test(firstParagraph) ||
+    /^[가-힣A-Za-z0-9_]+[아야],\s/.test(firstParagraph);
+  if (isGreeting && paragraphs.length > 1) {
+    return paragraphs[1];
+  }
+  if (isGreeting) {
+    const lines = playerText.split("\n").map((l) => l.trim()).filter(Boolean);
+    return lines.slice(1).join("\n").trim();
+  }
+  return firstParagraph;
+}
+
 export default function CoachAthletesPage() {
   const router = useRouter();
   const supabase = createClient();
@@ -162,6 +234,7 @@ export default function CoachAthletesPage() {
   const [viewMode, setViewMode] = useState<"dashboard" | "activities">("dashboard");
   const [selectedKind, setSelectedKind] = useState<ActivityKind | "all">("all");
   const [activities, setActivities] = useState<ActivityItem[]>([]);
+  const [overviewLimit, setOverviewLimit] = useState(10);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -240,7 +313,9 @@ export default function CoachAthletesPage() {
               const validAssign = (assignData || []).some(
                 (x: any) => x.coach_id === restoredCoachId && x.athlete_id === parsed.selectedAthleteId
               );
-              if (parsed?.selectedAthleteId && validAssign && aMap[parsed.selectedAthleteId]) {
+              if (parsed?.selectedAthleteId === "all") {
+                restoredAthleteId = "all";
+              } else if (parsed?.selectedAthleteId && validAssign && aMap[parsed.selectedAthleteId]) {
                 restoredAthleteId = parsed.selectedAthleteId;
               }
             }
@@ -282,7 +357,7 @@ export default function CoachAthletesPage() {
       .sort((a, b) => a.name.localeCompare(b.name, "ko"));
   }, [selectedCoachId, assignments, athletesMap]);
 
-  // Select the first assigned athlete when coach changes or athletes load
+  // Default to "all" (종합) when coach changes or athletes load
   useEffect(() => {
     const pendingId = pendingSearchedAthleteRef.current;
     if (pendingId) {
@@ -297,12 +372,16 @@ export default function CoachAthletesPage() {
     }
     if (assignedAthletes.length > 0) {
       setSelectedAthleteId((prev) =>
-        assignedAthletes.some((a) => a.id === prev) ? prev : assignedAthletes[0].id
+        prev === "all" || assignedAthletes.some((a) => a.id === prev) ? prev : "all"
       );
     } else {
       setSelectedAthleteId("");
     }
   }, [selectedCoachId, assignedAthletes, athletesMap]);
+
+  useEffect(() => {
+    setOverviewLimit(10);
+  }, [selectedCoachId, selectedAthleteId]);
 
   // Close search popover when clicking outside
   useEffect(() => {
@@ -361,14 +440,17 @@ export default function CoachAthletesPage() {
     }
   }, [initLoading, selectedCoachId, selectedAthleteId]);
 
-  // Default to dashboard view whenever an athlete is selected
+  // Default to dashboard view whenever a specific athlete is selected
   useEffect(() => {
-    if (selectedAthleteId) {
+    if (selectedAthleteId && selectedAthleteId !== "all") {
       setViewMode("dashboard");
     }
   }, [selectedAthleteId]);
 
   const targetAthleteIds = useMemo(() => {
+    if (selectedAthleteId === "all") {
+      return assignedAthletes.map((a) => a.id);
+    }
     if (selectedAthleteId) {
       return assignedAthletes.some((a) => a.id === selectedAthleteId)
         ? [selectedAthleteId]
@@ -377,10 +459,10 @@ export default function CoachAthletesPage() {
     return [];
   }, [assignedAthletes, selectedAthleteId]);
 
-  // Fetch all recent activities for targetAthleteIds (only when viewing activities)
+  // Fetch all recent activities for targetAthleteIds (when viewing 종합 or activities)
   useEffect(() => {
     if (initLoading) return;
-    if (selectedAthleteId && viewMode === "dashboard") {
+    if (selectedAthleteId && selectedAthleteId !== "all" && viewMode === "dashboard") {
       return;
     }
     if (targetAthleteIds.length === 0) {
@@ -392,17 +474,21 @@ export default function CoachAthletesPage() {
     async function loadActivities() {
       setFeedLoading(true);
       try {
+        const canLoadFeedback =
+          currentUserRole !== "athlete" && currentUserRole !== "parent";
+
         const [
           { data: recordsData },
           { data: challengesData },
           { data: schedulesData },
           { data: consultationsData },
           { data: scorecardsData },
+          feedbackRes,
         ] = await Promise.all([
           supabase
             .from("records")
             .select(
-              "id, user_id, type, category, title, created_at, inserted_at, coach:users!records_coach_id_fkey(name)"
+              "id, user_id, type, category, title, content, created_at, inserted_at, coach:users!records_coach_id_fkey(name)"
             )
             .in("user_id", targetAthleteIds)
             .in("type", ["analysis", "lesson", "training"])
@@ -436,6 +522,14 @@ export default function CoachAthletesPage() {
             .in("athlete_id", targetAthleteIds)
             .order("created_at", { ascending: false })
             .limit(40),
+          canLoadFeedback
+            ? supabase
+              .from("lesson_feedback_comments")
+              .select("id, athlete_id, analysis_id, author_name, content, created_at")
+              .in("athlete_id", targetAthleteIds)
+              .order("created_at", { ascending: false })
+              .limit(40)
+            : Promise.resolve({ data: [] as any[] }),
         ]);
 
         if (cancelled) return;
@@ -449,14 +543,14 @@ export default function CoachAthletesPage() {
             r.type === "analysis"
               ? "analysis"
               : r.type === "training"
-              ? "training"
-              : "lesson";
+                ? "training"
+                : "lesson";
           const href =
             kind === "analysis"
               ? `/analysis/${r.id}`
               : kind === "training"
-              ? `/training/${r.id}`
-              : `/lessons/${r.id}`;
+                ? `/training/${r.id}`
+                : `/lessons/${r.id}`;
           const ts = new Date(r.inserted_at || r.created_at).getTime() || 0;
           const cleanTitle = stripAthleteName(r.title, athlete.name);
           const categoryLabel =
@@ -469,11 +563,18 @@ export default function CoachAthletesPage() {
               : categoryLabel
             : cleanTitle || KIND_META[kind].label;
 
+          const body =
+            kind === "analysis"
+              ? extractAnalysisOverviewPreview(r.content || "") || displayTitle
+              : displayTitle;
+
           items.push({
             id: `rec-${r.id}`,
             kind,
-            kindLabel: KIND_META[kind].label,
+            kindLabel: kind === "analysis" ? "분석 내용" : KIND_META[kind].label,
             title: displayTitle,
+            body,
+            categoryLabel: categoryLabel || undefined,
             athleteId: athlete.id,
             athleteName: athlete.name,
             actorName: r.coach?.name || "-",
@@ -506,9 +607,17 @@ export default function CoachAthletesPage() {
           const athlete = athletesMap[s.user_id];
           if (!athlete) return;
           const ts = new Date(s.created_at || s.start_time).getTime() || 0;
-          const cleanTitle = stripAthleteName(s.title, athlete.name).replace(/^\[(.*?)\]$/, "$1");
+          const titleStr = String(s.title || "");
+          const cleanTitle = stripAthleteName(titleStr, athlete.name).replace(/^\[(.*?)\]$/, "$1");
+          const resolvedType = titleStr.startsWith("[분석]")
+            ? "analysis"
+            : titleStr.startsWith("[상담]")
+              ? "consultation"
+              : titleStr.startsWith("기타") || titleStr.startsWith("[기타]")
+                ? "other"
+                : s.event_type;
           const typeLabel =
-            SCHEDULE_EVENT_LABELS[s.event_type] || cleanTitle || "예약";
+            SCHEDULE_EVENT_LABELS[resolvedType] || cleanTitle || "예약";
           items.push({
             id: `sch-${s.id}`,
             kind: "schedule",
@@ -557,6 +666,25 @@ export default function CoachAthletesPage() {
             dateLabel: formatShortDate(sc.round_date || sc.created_at),
             sortTime: ts,
             href: `/scores/${sc.id}`,
+          });
+        });
+
+        ((feedbackRes as any)?.data || []).forEach((fb: any) => {
+          const athlete = athletesMap[fb.athlete_id];
+          if (!athlete || !fb.content?.trim()) return;
+          const ts = new Date(fb.created_at).getTime() || 0;
+          items.push({
+            id: `fb-${fb.id}`,
+            kind: "feedback",
+            kindLabel: KIND_META.feedback.label,
+            title: fb.content,
+            body: fb.content,
+            athleteId: athlete.id,
+            athleteName: athlete.name,
+            actorName: fb.author_name || "-",
+            dateLabel: formatShortDate(fb.created_at),
+            sortTime: ts,
+            href: fb.analysis_id ? `/analysis/${fb.analysis_id}` : "/coach-athletes",
           });
         });
 
@@ -688,6 +816,7 @@ export default function CoachAthletesPage() {
                   onClick={() => {
                     pendingSearchedAthleteRef.current = null;
                     setSelectedCoachId(coach.id);
+                    setSelectedAthleteId("all");
                   }}
                   className={cn(
                     "whitespace-nowrap shrink-0 px-4 py-2 rounded-full text-sm font-semibold border transition-all duration-200 cursor-pointer",
@@ -704,6 +833,20 @@ export default function CoachAthletesPage() {
 
           {/* 2. Assigned Athletes Selection Pills */}
           <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1">
+            {assignedAthletes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedAthleteId("all")}
+                className={cn(
+                  "shrink-0 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all shadow-sm active:scale-95 border cursor-pointer",
+                  selectedAthleteId === "all"
+                    ? "bg-brand-navy border-brand-navy text-white"
+                    : "bg-white border-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-300 hover:bg-zinc-50"
+                )}
+              >
+                종합
+              </button>
+            )}
             {assignedAthletes.map((athlete) => {
               const active = selectedAthleteId === athlete.id;
               return (
@@ -731,16 +874,94 @@ export default function CoachAthletesPage() {
         </div>
 
         {/* 3. Dashboard Content */}
-        {selectedAthleteId && athletesMap[selectedAthleteId] ? (
+        {selectedAthleteId === "all" && assignedAthletes.length > 0 ? (
+          <section className="space-y-3">
+            <div className="flex items-center gap-2 px-1">
+              <Calendar size={18} className="text-sky-500" />
+              <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
+                최근 활동 내역
+              </h3>
+            </div>
+
+            {feedLoading ? (
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] py-14 flex items-center justify-center">
+                <div className="w-7 h-7 border-2 border-brand-navy border-t-transparent rounded-full animate-spin" />
+              </div>
+            ) : visibleActivities.length > 0 ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3">
+                  {visibleActivities.slice(0, overviewLimit).map((item) => {
+                    const meta = KIND_META[item.kind];
+                    const Icon = meta.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => router.push(item.href)}
+                        className="w-full text-left bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all group cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div
+                              className={cn(
+                                "w-8 h-8 rounded-full flex items-center justify-center shrink-0",
+                                meta.iconBg,
+                                meta.iconColor
+                              )}
+                            >
+                              <Icon size={16} />
+                            </div>
+                            <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate">
+                              {item.kindLabel}
+                            </span>
+                            {item.kind === "analysis" && item.categoryLabel && (
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800/60 shrink-0">
+                                {item.categoryLabel}
+                              </span>
+                            )}
+                          </div>
+                          <ChevronRight size={15} className="text-zinc-400 shrink-0" />
+                        </div>
+
+                        <div className="flex gap-3 mt-3 items-end justify-between">
+                          <span className="flex-1 text-[13px] sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-snug pl-[40px] text-left">
+                            {item.body || item.title}
+                          </span>
+                          <span className="text-xs sm:text-sm font-bold text-zinc-500 dark:text-zinc-400 shrink-0">
+                            {item.dateLabel} · {item.athleteName}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {visibleActivities.length > overviewLimit && (
+                  <button
+                    type="button"
+                    onClick={() => setOverviewLimit((prev) => prev + 10)}
+                    className="w-full py-3 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm font-bold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                  >
+                    더보기 ({visibleActivities.length - overviewLimit}개 더) <ChevronDown size={15} />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] py-14 text-center text-sm text-zinc-400">
+                최근 활동 내역이 없습니다.
+              </div>
+            )}
+          </section>
+        ) : selectedAthleteId && athletesMap[selectedAthleteId] ? (
           <AthleteDashboard
             athlete={athletesMap[selectedAthleteId]}
             coachName={coaches.find((c) => c.id === selectedCoachId)?.name}
             userRole={currentUserRole}
           />
         ) : (
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2.5rem] py-14 text-center text-sm text-zinc-400">
-          배정된 활성 선수가 없습니다.
-        </div>
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2.5rem] py-14 text-center text-sm text-zinc-400">
+            배정된 활성 선수가 없습니다.
+          </div>
         )}
       </main>
     </div>

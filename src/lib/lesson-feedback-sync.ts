@@ -132,6 +132,22 @@ export async function markLessonFeedbacksRead(ids: string[]): Promise<void> {
   });
 }
 
+export async function updateLessonFeedback(
+  id: string,
+  content: string
+): Promise<{ comment: LessonFeedbackComment }> {
+  const res = await fetch("/api/lesson-feedback", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "update_content", id, content }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || "피드백 수정에 실패했습니다.");
+  }
+  return res.json();
+}
+
 export async function deleteLessonFeedback(id: string): Promise<void> {
   const res = await fetch(`/api/lesson-feedback?id=${encodeURIComponent(id)}`, {
     method: "DELETE",

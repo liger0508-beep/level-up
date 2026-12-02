@@ -29,6 +29,7 @@ export interface LessonHistoryModalProps {
     readOnly?: boolean;
     title?: string;
     itemType?: "lesson" | "analysis";
+    singleSectionOnly?: boolean;
 }
 
 function parseAnalysisSections(raw: string) {
@@ -93,6 +94,7 @@ export function LessonHistoryModal({
     readOnly = false,
     title,
     itemType = "lesson",
+    singleSectionOnly = false,
 }: LessonHistoryModalProps) {
     const router = useRouter();
     const scrollRef = React.useRef<HTMLDivElement>(null);
@@ -147,7 +149,7 @@ export function LessonHistoryModal({
                                     const basePath = itemType === "analysis" || lesson.type === "analysis" ? "analysis" : "lessons";
                                     return (
                                         <div
-                                            key={lesson.id}
+                                            key={(lesson as any)._uniqueKey || lesson.id}
                                             className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:border-brand-navy/50 rounded-[1.25rem] overflow-hidden shadow-sm px-5 py-4 transition-all relative group cursor-pointer mb-3"
                                             onClick={() => {
                                                 sessionStorage.setItem(basePath === "analysis" ? 'openAnalysisHistoryModal' : 'openLessonHistoryModal', 'true');
@@ -172,7 +174,7 @@ export function LessonHistoryModal({
                                                     </span>
                                                 </div>
                                             </div>
-                                            {basePath === "analysis" ? (() => {
+                                            {basePath === "analysis" && !singleSectionOnly ? (() => {
                                                 const parsed = parseAnalysisSections(lesson.content || (lesson as any).comment || "");
                                                 const sections = [
                                                     { key: "goal", label: "목표", text: parsed.goal },

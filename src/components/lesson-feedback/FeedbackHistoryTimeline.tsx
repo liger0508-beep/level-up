@@ -8,11 +8,13 @@ import {
   ChevronRight,
   Play,
   X,
+  Edit2,
   Trash2,
   ClipboardCheck,
   MessageSquare,
 } from "lucide-react";
 import {
+  updateLessonFeedback,
   deleteLessonFeedback,
   FeedbackAuthorRole,
   FeedbackMediaItem,
@@ -27,16 +29,35 @@ export interface HistoryAnalysisSummary {
   trainerContent: string;
 }
 
-const PART_LABELS: Record<string, string> = {
-  shot: "샷",
-  approach: "어프로치",
-  putt: "퍼팅",
+const PART_META: Record<string, { label: string; badgeClass: string }> = {
+  shot: {
+    label: "샷",
+    badgeClass:
+      "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/60",
+  },
+  approach: {
+    label: "어프로치",
+    badgeClass:
+      "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60",
+  },
+  putt: {
+    label: "퍼팅",
+    badgeClass:
+      "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60",
+  },
 };
 
-function formatInstructionPreview(raw: string): string {
+function formatInstructionPreview(raw: string, stripCoachGreeting = false): string {
   const trimmed = raw.trim();
   const bracketIdx = trimmed.indexOf("[");
-  const cut = bracketIdx > 0 ? trimmed.slice(0, bracketIdx) : trimmed;
+  let cut = bracketIdx > 0 ? trimmed.slice(0, bracketIdx) : trimmed;
+  if (stripCoachGreeting) {
+    cut = cut.replace(/^[^\n,]*코치님[,:\s]*/, "");
+    const coreEndMatch = cut.match(/핵심입니다\.?/);
+    if (coreEndMatch && coreEndMatch.index !== undefined) {
+      cut = cut.slice(0, coreEndMatch.index + coreEndMatch[0].length);
+    }
+  }
   return cut.trim();
 }
 
@@ -49,6 +70,7 @@ interface FeedbackHistoryTimelineProps {
   currentUserId?: string | null;
   isDirector?: boolean;
   onOpenComposer: (analysisId?: string | null) => void;
+  onUpdated?: (updated: LessonFeedbackComment) => void;
   onDeleted?: (id: string) => void;
 }
 
@@ -73,11 +95,15 @@ export default function FeedbackHistoryTimeline({
   currentUserId,
   isDirector = false,
   onOpenComposer,
+  onUpdated,
   onDeleted,
 }: FeedbackHistoryTimelineProps) {
   const router = useRouter();
   const [previewMedia, setPreviewMedia] = useState<FeedbackMediaItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState("");
+  const [isUpdating, setIsUpdating] = useState(false);
 
   const commentsByAnalysis = useMemo(() => {
     const map = new Map<string, LessonFeedbackComment[]>();
@@ -90,12 +116,11 @@ export default function FeedbackHistoryTimeline({
     return map;
   }, [comments]);
 
-  // Show analyses that have coach/trainer instructions OR have linked comments
+  // Show analyses that have coach instructions OR have linked comments
   const visibleAnalyses = useMemo(() => {
     return analyses.filter(
       (a) =>
         a.coachContent.trim().length > 0 ||
-        a.trainerContent.trim().length > 0 ||
         (commentsByAnalysis.get(a.id)?.length || 0) > 0
     );
   }, [analyses, commentsByAnalysis]);
@@ -115,8 +140,24 @@ export default function FeedbackHistoryTimeline({
     }
   }
 
+  async function handleSaveEdit(id: string) {
+    if (!editingText.trim()) return;
+    setIsUpdating(true);
+    try {
+      const { comment } = await updateLessonFeedback(id, editingText);
+      onUpdated?.(comment);
+      setEditingId(null);
+      setEditingText("");
+    } catch (err: any) {
+      alert(err?.message || "수정에 실패했습니다.");
+    } finally {
+      setIsUpdating(false);
+    }
+  }
+
   function renderCommentCard(c: LessonFeedbackComment) {
-    const canDelete = Boolean(isDirector || (currentUserId && c.author_id === currentUserId));
+    const canManage = Boolean(isDirector || (currentUserId && c.author_id === currentUserId));
+    const isEditing = editingId === c.id;
 
     return (
       <div
@@ -139,24 +180,68 @@ export default function FeedbackHistoryTimeline({
             <span className="text-xs text-zinc-400">
               {formatKstShortDate(c.created_at)}
             </span>
-            {canDelete && (
-              <button
-                type="button"
-                disabled={deletingId === c.id}
-                onClick={() => handleDelete(c.id)}
-                className="text-zinc-400 hover:text-red-500 transition-colors cursor-pointer disabled:opacity-40"
-                aria-label="피드백 삭제"
-              >
-                <Trash2 size={13} />
-              </button>
+            {canManage && !isEditing && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingId(c.id);
+                    setEditingText(c.content || "");
+                  }}
+                  className="p-0.5 text-zinc-400 hover:text-brand-navy dark:hover:text-white transition-colors cursor-pointer"
+                  aria-label="피드백 수정"
+                >
+                  <Edit2 size={13} />
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingId === c.id}
+                  onClick={() => handleDelete(c.id)}
+                  className="p-0.5 text-zinc-400 hover:text-red-500 transition-colors cursor-pointer disabled:opacity-40"
+                  aria-label="피드백 삭제"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
             )}
           </div>
         </div>
 
-        {c.content && (
-          <p className="text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words">
-            {c.content}
-          </p>
+        {isEditing ? (
+          <div className="space-y-2">
+            <textarea
+              value={editingText}
+              onChange={(e) => setEditingText(e.target.value)}
+              rows={3}
+              className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/30 resize-y"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingId(null);
+                  setEditingText("");
+                }}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-500 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={isUpdating || !editingText.trim()}
+                onClick={() => handleSaveEdit(c.id)}
+                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-navy text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                {isUpdating ? "저장 중..." : "저장"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          c.content && (
+            <p className="text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words">
+              {c.content}
+            </p>
+          )
         )}
 
         {c.media && c.media.length > 0 && (
@@ -200,18 +285,6 @@ export default function FeedbackHistoryTimeline({
 
   return (
     <section className="space-y-4">
-      {/* 상단 작성 버튼 */}
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={() => onOpenComposer(visibleAnalyses[0]?.id || null)}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold bg-brand-navy text-white hover:opacity-90 transition-opacity shadow-sm cursor-pointer shrink-0"
-        >
-          <MessageSquarePlus size={15} />
-          피드백 작성
-        </button>
-      </div>
-
       {needsMigration && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800/50 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
           DB 테이블 설정(`setup_lesson_feedback.sql`) 실행 후 피드백 작성 및 히스토리 저장이 활성화됩니다.
@@ -253,44 +326,46 @@ export default function FeedbackHistoryTimeline({
                   <button
                     type="button"
                     onClick={() => router.push(`/analysis/${analysis.id}`)}
-                    className="w-full flex items-center justify-between gap-2 text-sm font-bold text-zinc-900 dark:text-zinc-50 hover:text-brand-navy cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-900 dark:text-zinc-50 hover:text-brand-navy cursor-pointer min-w-0"
                   >
-                    <span className="inline-flex items-center gap-1.5">
-                      <FileText size={15} className="text-sky-500" />
-                      <span>
-                        {formatKstShortDate(analysis.createdAt)}
-                        {analysis.category
-                          ? ` · ${PART_LABELS[analysis.category.toLowerCase()] || analysis.category.toUpperCase()}`
-                          : ""}
-                      </span>
+                    <FileText size={15} className="text-sky-500 shrink-0" />
+                    <span className="inline-flex items-center gap-1.5 min-w-0">
+                      <span>{formatKstShortDate(analysis.createdAt)}</span>
+                      {analysis.category && (() => {
+                        const partKey = analysis.category.toLowerCase();
+                        const partMeta = PART_META[partKey];
+                        return (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-xs font-semibold border shrink-0 ${
+                              partMeta?.badgeClass ||
+                              "bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700"
+                            }`}
+                          >
+                            {partMeta?.label || analysis.category.toUpperCase()}
+                          </span>
+                        );
+                      })()}
                     </span>
                     <ChevronRight size={15} className="text-zinc-400 shrink-0" />
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenComposer(analysis.id)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold bg-brand-navy text-white hover:opacity-90 transition-opacity shadow-sm cursor-pointer shrink-0"
+                  >
+                    <MessageSquarePlus size={13} />
+                    작성
+                  </button>
                 </div>
 
-                {/* 코치 / 트레이너 내용 요약 */}
-                <div className="space-y-5 pl-2 border-l-2 border-sky-200 dark:border-sky-800/60">
-                  {analysis.coachContent.trim() && (
-                    <div className="text-sm text-zinc-700 dark:text-zinc-300 space-y-0.5">
-                      <p className="font-bold text-blue-600 dark:text-blue-400">
-                        [코치 내용]
-                      </p>
-                      <p className="line-clamp-2 whitespace-pre-line">
-                        {formatInstructionPreview(analysis.coachContent)}
-                      </p>
-                    </div>
-                  )}
-                  {analysis.trainerContent.trim() && (
-                    <div className="text-sm text-zinc-700 dark:text-zinc-300 space-y-0.5">
-                      <p className="font-bold text-emerald-600 dark:text-emerald-400">
-                        [트레이너 내용]
-                      </p>
-                      <p className="line-clamp-2 whitespace-pre-line">
-                        {formatInstructionPreview(analysis.trainerContent)}
-                      </p>
-                    </div>
-                  )}
-                </div>
+                {/* 코치 내용 요약 */}
+                {analysis.coachContent.trim() && (
+                  <div className="pl-2 border-l-2 border-sky-200 dark:border-sky-800/60 text-sm text-zinc-700 dark:text-zinc-300">
+                    <p className="whitespace-pre-line">
+                      {formatInstructionPreview(analysis.coachContent, true)}
+                    </p>
+                  </div>
+                )}
 
                 {/* 연결된 댓글 히스토리 */}
                 {linkedComments.length > 0 ? (

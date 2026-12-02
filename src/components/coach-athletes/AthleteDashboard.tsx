@@ -244,12 +244,12 @@ function parseAnalysisRecord(r: any): ParsedAnalysis {
     cat === "shot"
       ? "Shot"
       : cat === "approach"
-      ? "Approach"
-      : cat === "putt" || cat === "putting"
-      ? "Putt"
-      : r.category
-      ? String(r.category).toUpperCase()
-      : "전체";
+        ? "Approach"
+        : cat === "putt" || cat === "putting"
+          ? "Putt"
+          : r.category
+            ? String(r.category).toUpperCase()
+            : "전체";
 
   return {
     id: r.id,
@@ -305,15 +305,16 @@ export default function AthleteDashboard({
   const isAthleteViewer = userRole === "athlete" || userRole === "parent";
   const canViewFeedback = Boolean(
     userRole &&
-      ["coach", "trainer", "head_coach", "admin", "headquarter", "office", "super_admin", "superadmin"].includes(
-        userRole
-      )
+    ["coach", "trainer", "head_coach", "admin", "headquarter", "office", "super_admin", "superadmin"].includes(
+      userRole
+    )
   );
 
   const [loading, setLoading] = useState(true);
   const [attendanceCount, setAttendanceCount] = useState(0);
 
   const [analyses, setAnalyses] = useState<ParsedAnalysis[]>([]);
+  const [showPlayerAnalysis, setShowPlayerAnalysis] = useState(false);
   const [showCoachAnalysis, setShowCoachAnalysis] = useState(false);
   const [showTrainerAnalysis, setShowTrainerAnalysis] = useState(false);
 
@@ -432,9 +433,9 @@ export default function AthleteDashboard({
           supabase.auth.getUser(),
           canViewFeedback
             ? fetchLessonFeedbacks({ athleteId: athlete.id }).catch(() => ({
-                comments: [],
-                needsMigration: false,
-              }))
+              comments: [],
+              needsMigration: false,
+            }))
             : Promise.resolve({ comments: [], needsMigration: false }),
           supabase
             .from("attendance")
@@ -601,10 +602,10 @@ export default function AthleteDashboard({
         setNextAnalysisSchedule(
           nextSch
             ? {
-                startTime: nextSch.start_time,
-                creatorName: (nextSch.creator as any)?.name || "-",
-                title: nextSch.title || "분석 예약",
-              }
+              startTime: nextSch.start_time,
+              creatorName: (nextSch.creator as any)?.name || "-",
+              title: nextSch.title || "분석 예약",
+            }
             : null
         );
 
@@ -617,11 +618,11 @@ export default function AthleteDashboard({
         setLatestAthleteConsultation(
           latestAthleteCon
             ? {
-                id: latestAthleteCon.id,
-                date: latestAthleteCon.date || latestAthleteCon.created_at,
-                title: latestAthleteCon.title || "선수 상담",
-                coachName: latestAthleteCon.coach_name || "-",
-              }
+              id: latestAthleteCon.id,
+              date: latestAthleteCon.date || latestAthleteCon.created_at,
+              title: latestAthleteCon.title || "선수 상담",
+              coachName: latestAthleteCon.coach_name || "-",
+            }
             : null
         );
 
@@ -629,11 +630,11 @@ export default function AthleteDashboard({
         setLatestParentConsultation(
           latestParentCon
             ? {
-                id: latestParentCon.id,
-                date: latestParentCon.date || latestParentCon.created_at,
-                title: latestParentCon.title || "학부모 상담",
-                coachName: latestParentCon.coach_name || "-",
-              }
+              id: latestParentCon.id,
+              date: latestParentCon.date || latestParentCon.created_at,
+              title: latestParentCon.title || "학부모 상담",
+              coachName: latestParentCon.coach_name || "-",
+            }
             : null
         );
 
@@ -738,13 +739,13 @@ export default function AthleteDashboard({
         setLatestLessonItem(
           lRow
             ? {
-                id: lRow.id,
-                title: lRow.category
-                  ? `${String(lRow.category).toUpperCase()}${lRow.title && lRow.title !== athlete.name ? ` · ${lRow.title}` : ""}`
-                  : lRow.title || "레슨",
-                date: formatShortDate(lRow.created_at),
-                coachName: (lRow.coach as any)?.name || "-",
-              }
+              id: lRow.id,
+              title: lRow.category
+                ? `${String(lRow.category).toUpperCase()}${lRow.title && lRow.title !== athlete.name ? ` · ${lRow.title}` : ""}`
+                : lRow.title || "레슨",
+              date: formatShortDate(lRow.created_at),
+              coachName: (lRow.coach as any)?.name || "-",
+            }
             : null
         );
 
@@ -752,11 +753,11 @@ export default function AthleteDashboard({
         setLatestTrainingItem(
           tRow
             ? {
-                id: tRow.id,
-                title: tRow.title || (tRow.category ? `${String(tRow.category).toUpperCase()} 훈련` : "훈련"),
-                date: formatShortDate(tRow.created_at),
-                coachName: (tRow.coach as any)?.name || "-",
-              }
+              id: tRow.id,
+              title: tRow.title || (tRow.category ? `${String(tRow.category).toUpperCase()} 훈련` : "훈련"),
+              date: formatShortDate(tRow.created_at),
+              coachName: (tRow.coach as any)?.name || "-",
+            }
             : null
         );
 
@@ -764,11 +765,11 @@ export default function AthleteDashboard({
         setLatestChallengeItem(
           cRow
             ? {
-                id: cRow.id,
-                title: cRow.title || cRow.category || "챌린지",
-                date: formatShortDate(cRow.created_at),
-                score: cRow.total_score,
-              }
+              id: cRow.id,
+              title: cRow.title || cRow.category || "챌린지",
+              date: formatShortDate(cRow.created_at),
+              score: cRow.total_score,
+            }
             : null
         );
 
@@ -776,12 +777,12 @@ export default function AthleteDashboard({
         setLatestPlanItem(
           pRow
             ? {
-                id: pRow.id,
-                title: pRow.title || "훈련 계획",
-                preview: getPlanPlainText(pRow.content || "").replace(/\s+/g, " ").trim(),
-                date: formatShortDate(pRow.date || pRow.createdAt),
-                href: pRow.type === "field" ? `/scores/field-notes/${pRow.id}` : `/admin/training-plan/${pRow.id}`,
-              }
+              id: pRow.id,
+              title: pRow.title || "훈련 계획",
+              preview: getPlanPlainText(pRow.content || "").replace(/\s+/g, " ").trim(),
+              date: formatShortDate(pRow.date || pRow.createdAt),
+              href: pRow.type === "field" ? `/scores/field-notes/${pRow.id}` : `/admin/training-plan/${pRow.id}`,
+            }
             : null
         );
 
@@ -789,12 +790,12 @@ export default function AthleteDashboard({
         setLatestJournalItem(
           jRow
             ? {
-                id: jRow.id,
-                title: jRow.title || "훈련 일지",
-                preview: getPlanPlainText(jRow.content || "").replace(/\s+/g, " ").trim(),
-                date: formatShortDate(jRow.date),
-                href: jRow.type === "field" ? `/scores/field-notes/${jRow.id}` : `/admin/training-journal/${jRow.id}`,
-              }
+              id: jRow.id,
+              title: jRow.title || "훈련 일지",
+              preview: getPlanPlainText(jRow.content || "").replace(/\s+/g, " ").trim(),
+              date: formatShortDate(jRow.date),
+              href: jRow.type === "field" ? `/scores/field-notes/${jRow.id}` : `/admin/training-journal/${jRow.id}`,
+            }
             : null
         );
       } catch (err) {
@@ -893,14 +894,14 @@ export default function AthleteDashboard({
     }
     const isDir = Boolean(
       userRole &&
-        ["admin", "head_coach", "headquarter", "super_admin", "superadmin"].includes(userRole)
+      ["admin", "head_coach", "headquarter", "super_admin", "superadmin"].includes(userRole)
     );
     if (isDir) {
       const unreadIds = feedbackComments
         .filter((c) => !c.is_read_by_director && c.author_role !== "director")
         .map((c) => c.id);
       if (unreadIds.length > 0) {
-        markLessonFeedbacksRead(unreadIds).catch(() => {});
+        markLessonFeedbacksRead(unreadIds).catch(() => { });
         setFeedbackComments((prev) =>
           prev.map((c) => (unreadIds.includes(c.id) ? { ...c, is_read_by_director: true } : c))
         );
@@ -980,44 +981,7 @@ export default function AthleteDashboard({
         </div>
       </section>
 
-      {/* ② 목표 */}
-      <section className="space-y-3">
-        <div className="flex items-center gap-2 px-1">
-          <Target size={18} className="text-orange-500" />
-          <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
-            목표
-          </h3>
-        </div>
-
-        {latestGoalAnalysis ? (
-          <button
-            type="button"
-            onClick={() => router.push(`/analysis/${latestGoalAnalysis.id}`)}
-            className="w-full text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] p-5 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all group cursor-pointer"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <p className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 leading-relaxed whitespace-pre-line flex-1">
-                {latestGoalAnalysis.goalContent}
-              </p>
-              <ChevronRight
-                size={16}
-                className="text-zinc-400 group-hover:translate-x-0.5 transition-transform shrink-0 mt-1"
-              />
-            </div>
-            <div className="flex justify-end mt-3">
-              <span className="text-sm font-semibold text-zinc-400">
-                {latestGoalAnalysis.dateLabel}
-              </span>
-            </div>
-          </button>
-        ) : (
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl py-10 text-center text-sm text-zinc-400">
-            설정된 목표가 없습니다.
-          </div>
-        )}
-      </section>
-
-      {/* 뷰 전환 50:50 분할 탭 (대시보드 | 히스토리) - 코치/감독/오피스 전용 */}
+      {/* 뷰 전환 50:50 분할 탭 (대시보드 | 피드백) - 코치/감독/오피스 전용 */}
       {canViewFeedback && (
         <div className="grid grid-cols-2 gap-1 bg-zinc-100 dark:bg-zinc-800/80 p-1 rounded-2xl">
           <button
@@ -1068,73 +1032,88 @@ export default function AthleteDashboard({
           currentUserId={currentUserId}
           isDirector={Boolean(
             userRole &&
-              ["admin", "head_coach", "headquarter", "super_admin", "superadmin"].includes(
-                userRole
-              )
+            ["admin", "head_coach", "headquarter", "super_admin", "superadmin"].includes(
+              userRole
+            )
           )}
           onOpenComposer={(aId) => {
             setComposerAnalysisId(aId || null);
             setComposerOpen(true);
           }}
+          onUpdated={(updated) =>
+            setFeedbackComments((prev) =>
+              prev.map((c) => (c.id === updated.id ? { ...c, content: updated.content } : c))
+            )
+          }
           onDeleted={(deletedId) =>
             setFeedbackComments((prev) => prev.filter((c) => c.id !== deletedId))
           }
         />
       ) : (
         <>
-      {/* ②-2 분석 내용 */}
-      <section className="space-y-3">
-        <div className="flex items-center gap-2 px-1">
-          <FileText size={18} className="text-emerald-500" />
-          <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
-            분석 내용
-          </h3>
-        </div>
-
-        {activeAnalysis ? (
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] p-5 shadow-sm space-y-4">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center shrink-0">
-                    <User size={14} />
-                  </div>
-                  <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
-                    선수 내용 ({activeAnalysis.dateLabel})
-                  </h4>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => router.push(`/analysis/${activeAnalysis.id}`)}
-                  className="p-1 rounded-full text-zinc-400 hover:text-brand-navy hover:bg-zinc-100 dark:hover:text-white dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                  aria-label="분석 상세 페이지로 이동"
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-              <p className="text-sm sm:text-base font-normal text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line">
-                {activeAnalysis.playerContent || "작성된 선수 내용이 없습니다."}
-              </p>
+          {/* ② 목표 */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-2 px-1">
+              <Target size={18} className="text-orange-500" />
+              <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
+                목표
+              </h3>
             </div>
 
-            {!isAthleteViewer && (
-              <div className="space-y-3 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+            {latestGoalAnalysis ? (
+              <button
+                type="button"
+                onClick={() => router.push(`/analysis/${latestGoalAnalysis.id}`)}
+                className="w-full text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] p-5 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all group cursor-pointer"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <p className="pl-5 pt-3 text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-50 leading-relaxed whitespace-pre-line flex-1">
+                    {latestGoalAnalysis.goalContent}
+                  </p>
+                  <ChevronRight
+                    size={16}
+                    className="text-zinc-400 group-hover:translate-x-0.5 transition-transform shrink-0 mt-1"
+                  />
+                </div>
+                <div className="flex justify-end mt-3">
+                  <span className="text-sm font-semibold text-zinc-400">
+                    {latestGoalAnalysis.dateLabel}
+                  </span>
+                </div>
+              </button>
+            ) : (
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl py-10 text-center text-sm text-zinc-400">
+                설정된 목표가 없습니다.
+              </div>
+            )}
+          </section>
+          {/* ②-2 분석 내용 */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-2 px-1">
+              <FileText size={18} className="text-emerald-500" />
+              <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
+                분석 내용{activeAnalysis ? ` (${activeAnalysis.dateLabel})` : ""}
+              </h3>
+            </div>
+
+            {activeAnalysis ? (
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] p-5 shadow-sm space-y-4">
                 <div>
                   <button
                     type="button"
-                    onClick={() => setShowCoachAnalysis((prev) => !prev)}
+                    onClick={() => setShowPlayerAnalysis((prev) => !prev)}
                     className="w-full flex items-center justify-between py-1 cursor-pointer group"
                   >
                     <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 flex items-center justify-center shrink-0">
-                        <UserCheck size={14} />
+                      <div className="w-7 h-7 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center shrink-0">
+                        <User size={14} />
                       </div>
                       <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
-                        코치 내용 ({activeAnalysis.dateLabel})
+                        선수 내용
                       </h4>
                     </div>
                     <span className="inline-flex items-center gap-1 text-sm font-semibold text-zinc-500 group-hover:text-brand-navy dark:text-zinc-400 dark:group-hover:text-white transition-colors">
-                      {showCoachAnalysis ? (
+                      {showPlayerAnalysis ? (
                         <>
                           접기 <ChevronUp size={14} />
                         </>
@@ -1145,538 +1124,611 @@ export default function AthleteDashboard({
                       )}
                     </span>
                   </button>
-                  {showCoachAnalysis && (
+                  {showPlayerAnalysis && (
                     <p
                       onClick={() => router.push(`/analysis/${activeAnalysis.id}`)}
                       className="mt-2.5 text-sm sm:text-base font-normal text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line cursor-pointer hover:opacity-80 transition-opacity"
                     >
-                      {activeAnalysis.coachContent || "작성된 코치 내용이 없습니다."}
+                      {activeAnalysis.playerContent || "작성된 선수 내용이 없습니다."}
                     </p>
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800">
-                  <button
-                    type="button"
-                    onClick={() => setShowTrainerAnalysis((prev) => !prev)}
-                    className="w-full flex items-center justify-between py-1 cursor-pointer group"
-                  >
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center shrink-0">
-                        <Activity size={14} />
-                      </div>
-                      <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
-                        트레이너 내용 ({activeAnalysis.dateLabel})
-                      </h4>
-                    </div>
-                    <span className="inline-flex items-center gap-1 text-sm font-semibold text-zinc-500 group-hover:text-brand-navy dark:text-zinc-400 dark:group-hover:text-white transition-colors">
-                      {showTrainerAnalysis ? (
-                        <>
-                          접기 <ChevronUp size={14} />
-                        </>
-                      ) : (
-                        <>
-                          더보기 <ChevronDown size={14} />
-                        </>
+                {!isAthleteViewer && (
+                  <div className="space-y-3 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setShowCoachAnalysis((prev) => !prev)}
+                        className="w-full flex items-center justify-between py-1 cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-2">
+                          <div className="w-7 h-7 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 flex items-center justify-center shrink-0">
+                            <UserCheck size={14} />
+                          </div>
+                          <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
+                            코치 내용
+                          </h4>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-sm font-semibold text-zinc-500 group-hover:text-brand-navy dark:text-zinc-400 dark:group-hover:text-white transition-colors">
+                          {showCoachAnalysis ? (
+                            <>
+                              접기 <ChevronUp size={14} />
+                            </>
+                          ) : (
+                            <>
+                              더보기 <ChevronDown size={14} />
+                            </>
+                          )}
+                        </span>
+                      </button>
+                      {showCoachAnalysis && (
+                        <p
+                          onClick={() => router.push(`/analysis/${activeAnalysis.id}`)}
+                          className="mt-2.5 text-sm sm:text-base font-normal text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line cursor-pointer hover:opacity-80 transition-opacity"
+                        >
+                          {activeAnalysis.coachContent || "작성된 코치 내용이 없습니다."}
+                        </p>
                       )}
-                    </span>
-                  </button>
-                  {showTrainerAnalysis && (
-                    <p
-                      onClick={() => router.push(`/analysis/${activeAnalysis.id}`)}
-                      className="mt-2.5 text-sm sm:text-base font-normal text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line cursor-pointer hover:opacity-80 transition-opacity"
-                    >
-                      {activeAnalysis.trainerContent || "작성된 트레이너 내용이 없습니다."}
-                    </p>
-                  )}
-                </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800">
+                      <button
+                        type="button"
+                        onClick={() => setShowTrainerAnalysis((prev) => !prev)}
+                        className="w-full flex items-center justify-between py-1 cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-2">
+                          <div className="w-7 h-7 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center shrink-0">
+                            <Activity size={14} />
+                          </div>
+                          <h4 className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
+                            트레이너 내용
+                          </h4>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-sm font-semibold text-zinc-500 group-hover:text-brand-navy dark:text-zinc-400 dark:group-hover:text-white transition-colors">
+                          {showTrainerAnalysis ? (
+                            <>
+                              접기 <ChevronUp size={14} />
+                            </>
+                          ) : (
+                            <>
+                              더보기 <ChevronDown size={14} />
+                            </>
+                          )}
+                        </span>
+                      </button>
+                      {showTrainerAnalysis && (
+                        <p
+                          onClick={() => router.push(`/analysis/${activeAnalysis.id}`)}
+                          className="mt-2.5 text-sm sm:text-base font-normal text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-line cursor-pointer hover:opacity-80 transition-opacity"
+                        >
+                          {activeAnalysis.trainerContent || "작성된 트레이너 내용이 없습니다."}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl py-10 text-center text-sm text-zinc-400">
+                최근 분석 기록이 없습니다.
               </div>
             )}
-          </div>
-        ) : (
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl py-10 text-center text-sm text-zinc-400">
-            최근 분석 기록이 없습니다.
-          </div>
-        )}
-      </section>
+          </section>
 
-      {/* ③ 훈련 현황 */}
-      <section className="space-y-3">
-        <div className="flex items-center gap-2 px-1">
-          <Dumbbell size={18} className="text-indigo-500" />
-          <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
-            훈련 현황
-          </h3>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3">
-          {trainingParts.map((part) => {
-            const clickable = Boolean(part.isDefault || part.analysisId);
-            return (
-              <button
-                key={part.key}
-                type="button"
-                disabled={!clickable}
-                onClick={() => {
-                  if (part.isDefault) {
-                    const pres = DEFAULT_TRAINING_PRESCRIPTIONS[part.key];
-                    setSelectedPrescription({ title: pres.title, fullText: pres.fullText });
-                  } else if (part.analysisId) {
-                    const matched = analyses.find((a) => a.id === part.analysisId);
-                    const content =
-                      part.key === "physical"
-                        ? matched?.trainerContent || part.itemsText
-                        : matched?.coachContent || part.itemsText;
-                    setSelectedPrescription({
-                      title: `${part.label}${part.dateLabel ? ` (${part.dateLabel})` : ""}`,
-                      fullText: content,
-                    });
-                  }
-                }}
-                className={cn(
-                  "w-full text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 shadow-sm transition-all flex flex-col justify-between gap-2.5",
-                  clickable
-                    ? "hover:border-brand-navy/40 hover:shadow-md cursor-pointer"
-                    : "cursor-default"
-                )}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
-                    {part.label}
-                  </span>
-                  {part.dateLabel && (
-                    <span
-                      className={cn(
-                        "text-sm font-semibold shrink-0",
-                        part.isDefault
-                          ? "px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400"
-                          : "text-zinc-400"
-                      )}
-                    >
-                      {part.dateLabel}
-                    </span>
-                  )}
-                </div>
-
-                <p className="pl-3 text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed whitespace-pre-line flex-1">
-                  {part.itemsText}
-                </p>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* ④ 최근 라운드 스코어 */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-2">
-            <Flag size={18} className="text-rose-500" />
-            <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
-              최근 라운드 스코어
-            </h3>
-          </div>
-
-          <div className="flex items-center gap-1">
-            {([1, 3, 5] as const).map((cnt) => (
-              <button
-                key={cnt}
-                type="button"
-                onClick={() => setScoreCountFilter(cnt)}
-                className={cn(
-                  "px-2.5 py-1 rounded-lg text-sm font-semibold transition-colors cursor-pointer",
-                  scoreCountFilter === cnt
-                    ? "bg-brand-navy text-white"
-                    : "bg-white dark:bg-zinc-900 text-zinc-500 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                )}
-              >
-                {cnt}건
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {scoreMetrics ? (
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] p-5 shadow-sm space-y-4">
-            <div
-              onClick={() => setIsScoreModalOpen(true)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => e.key === "Enter" && setIsScoreModalOpen(true)}
-              className="grid grid-cols-2 sm:grid-cols-4 gap-3 cursor-pointer group"
-            >
-              <div className="bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl p-3.5 border border-zinc-100 dark:border-zinc-800">
-                <p className="text-sm font-semibold text-zinc-400">평균 타수</p>
-                <div className="flex items-baseline justify-end gap-1.5 mt-1">
-                  <span className="text-xl font-black text-zinc-900 dark:text-zinc-50">
-                    {scoreMetrics.avgScore ?? "-"}
-                  </span>
-                  {scoreMetrics.avgOverUnder !== null && (
-                    <span
-                      className={cn(
-                        "text-sm font-bold",
-                        scoreMetrics.avgOverUnder <= 0 ? "text-rose-500" : "text-blue-500"
-                      )}
-                    >
-                      ({scoreMetrics.avgOverUnder > 0 ? `+${scoreMetrics.avgOverUnder}` : scoreMetrics.avgOverUnder === 0 ? "E" : scoreMetrics.avgOverUnder})
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl p-3.5 border border-zinc-100 dark:border-zinc-800">
-                <p className="text-sm font-semibold text-zinc-400">페어웨이 안착률 (FIR)</p>
-                <p className="text-xl font-black text-zinc-900 dark:text-zinc-50 mt-1 text-right">
-                  {scoreMetrics.firPct !== null ? `${scoreMetrics.firPct}%` : "-"}
-                </p>
-              </div>
-
-              <div className="bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl p-3.5 border border-zinc-100 dark:border-zinc-800">
-                <p className="text-sm font-semibold text-zinc-400">그린 적중률 (GIR)</p>
-                <p className="text-xl font-black text-zinc-900 dark:text-zinc-50 mt-1 text-right">
-                  {scoreMetrics.girPct !== null ? `${scoreMetrics.girPct}%` : "-"}
-                </p>
-              </div>
-
-              <div className="bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl p-3.5 border border-zinc-100 dark:border-zinc-800">
-                <p className="text-sm font-semibold text-zinc-400">평균 퍼트수</p>
-                <p className="text-xl font-black text-zinc-900 dark:text-zinc-50 mt-1 text-right">
-                  {scoreMetrics.avgPutts !== null ? `${scoreMetrics.avgPutts}개` : "-"}
-                </p>
-              </div>
+          {/* ③ 훈련 현황 */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-2 px-1">
+              <Dumbbell size={18} className="text-indigo-500" />
+              <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
+                훈련 현황
+              </h3>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
-              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto scrollbar-hide min-w-0 pb-0.5">
-                {scoreMetrics.rounds.map((r) => (
+            <div className="grid grid-cols-1 gap-3">
+              {trainingParts.map((part) => {
+                const clickable = Boolean(part.isDefault || part.analysisId);
+                return (
                   <button
-                    key={r.id}
+                    key={part.key}
                     type="button"
-                    onClick={() => router.push(`/scores/${r.id}`)}
-                    className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-sm font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-brand-navy hover:text-white transition-colors cursor-pointer"
+                    disabled={!clickable}
+                    onClick={() => {
+                      if (part.isDefault) {
+                        const pres = DEFAULT_TRAINING_PRESCRIPTIONS[part.key];
+                        setSelectedPrescription({ title: pres.title, fullText: pres.fullText });
+                      } else if (part.analysisId) {
+                        const matched = analyses.find((a) => a.id === part.analysisId);
+                        const content =
+                          part.key === "physical"
+                            ? matched?.trainerContent || part.itemsText
+                            : matched?.coachContent || part.itemsText;
+                        setSelectedPrescription({
+                          title: `${part.label}${part.dateLabel ? ` (${part.dateLabel})` : ""}`,
+                          fullText: content,
+                        });
+                      }
+                    }}
+                    className={cn(
+                      "w-full text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 shadow-sm transition-all flex flex-col justify-between gap-2.5",
+                      clickable
+                        ? "hover:border-brand-navy/40 hover:shadow-md cursor-pointer"
+                        : "cursor-default"
+                    )}
                   >
-                    {formatShortDate(r.round_date)}
-                    {r.total_score != null ? ` (${r.total_score}타)` : ""}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
+                        {part.label}
+                      </span>
+                      {part.dateLabel && (
+                        <span
+                          className={cn(
+                            "text-sm font-semibold shrink-0",
+                            part.isDefault
+                              ? "px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400"
+                              : "text-zinc-400"
+                          )}
+                        >
+                          {part.dateLabel}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="pl-3 text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed whitespace-pre-line flex-1">
+                      {part.itemsText}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* ④ 최근 라운드 스코어 */}
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <div className="flex items-center gap-2">
+                <Flag size={18} className="text-rose-500" />
+                <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
+                  최근 라운드 스코어
+                </h3>
+              </div>
+
+              <div className="flex items-center gap-1">
+                {([1, 3, 5] as const).map((cnt) => (
+                  <button
+                    key={cnt}
+                    type="button"
+                    onClick={() => setScoreCountFilter(cnt)}
+                    className={cn(
+                      "px-2.5 py-1 rounded-lg text-sm font-semibold transition-colors cursor-pointer",
+                      scoreCountFilter === cnt
+                        ? "bg-brand-navy text-white"
+                        : "bg-white dark:bg-zinc-900 text-zinc-500 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    )}
+                  >
+                    {cnt}건
                   </button>
                 ))}
               </div>
+            </div>
+
+            {scoreMetrics ? (
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] p-5 shadow-sm space-y-4">
+                <div
+                  onClick={() => setIsScoreModalOpen(true)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => e.key === "Enter" && setIsScoreModalOpen(true)}
+                  className="grid grid-cols-2 sm:grid-cols-4 gap-3 cursor-pointer group"
+                >
+                  <div className="bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl p-3.5 border border-zinc-100 dark:border-zinc-800">
+                    <p className="text-sm font-semibold text-zinc-400">평균 타수</p>
+                    <div className="flex items-baseline justify-end gap-1.5 mt-1">
+                      <span className="text-xl font-black text-zinc-900 dark:text-zinc-50">
+                        {scoreMetrics.avgScore ?? "-"}
+                      </span>
+                      {scoreMetrics.avgOverUnder !== null && (
+                        <span
+                          className={cn(
+                            "text-sm font-bold",
+                            scoreMetrics.avgOverUnder <= 0 ? "text-rose-500" : "text-blue-500"
+                          )}
+                        >
+                          ({scoreMetrics.avgOverUnder > 0 ? `+${scoreMetrics.avgOverUnder}` : scoreMetrics.avgOverUnder === 0 ? "E" : scoreMetrics.avgOverUnder})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl p-3.5 border border-zinc-100 dark:border-zinc-800">
+                    <p className="text-sm font-semibold text-zinc-400">페어웨이 안착률 (FIR)</p>
+                    <p className="text-xl font-black text-zinc-900 dark:text-zinc-50 mt-1 text-right">
+                      {scoreMetrics.firPct !== null ? `${scoreMetrics.firPct}%` : "-"}
+                    </p>
+                  </div>
+
+                  <div className="bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl p-3.5 border border-zinc-100 dark:border-zinc-800">
+                    <p className="text-sm font-semibold text-zinc-400">그린 적중률 (GIR)</p>
+                    <p className="text-xl font-black text-zinc-900 dark:text-zinc-50 mt-1 text-right">
+                      {scoreMetrics.girPct !== null ? `${scoreMetrics.girPct}%` : "-"}
+                    </p>
+                  </div>
+
+                  <div className="bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl p-3.5 border border-zinc-100 dark:border-zinc-800">
+                    <p className="text-sm font-semibold text-zinc-400">평균 퍼트수</p>
+                    <p className="text-xl font-black text-zinc-900 dark:text-zinc-50 mt-1 text-right">
+                      {scoreMetrics.avgPutts !== null ? `${scoreMetrics.avgPutts}개` : "-"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                  <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto scrollbar-hide min-w-0 pb-0.5">
+                    {scoreMetrics.rounds.map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => router.push(`/scores/${r.id}`)}
+                        className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-sm font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-brand-navy hover:text-white transition-colors cursor-pointer"
+                      >
+                        {formatShortDate(r.round_date)}
+                        {r.total_score != null ? ` (${r.total_score}타)` : ""}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsScoreModalOpen(true)}
+                    className="shrink-0 self-end sm:self-auto inline-flex items-center gap-1 text-sm font-bold text-brand-navy dark:text-brand-navy-light hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    <BarChart3 size={14} />
+                    상세보기
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl py-10 text-center text-sm text-zinc-400">
+                등록된 스코어카드 기록이 없습니다.
+              </div>
+            )}
+          </section>
+
+          {/* ⑤ 활동 내역 */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-2 px-1">
+              <Calendar size={18} className="text-sky-500" />
+              <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
+                활동 내역
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* 다음 분석 예약 */}
               <button
                 type="button"
-                onClick={() => setIsScoreModalOpen(true)}
-                className="shrink-0 self-end sm:self-auto inline-flex items-center gap-1 text-sm font-bold text-brand-navy dark:text-brand-navy-light hover:underline cursor-pointer whitespace-nowrap"
+                onClick={() => router.push("/schedule")}
+                className="sm:col-span-2 w-full min-w-0 text-left bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all cursor-pointer"
               >
-                <BarChart3 size={14} />
-                상세보기
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-sky-50 dark:bg-sky-950/30 text-sky-500">
+                      <Clock size={16} />
+                    </div>
+                    <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate">
+                      다음 분석 예약
+                    </span>
+                  </div>
+                  <ChevronRight size={15} className="text-zinc-400 shrink-0" />
+                </div>
+                {nextAnalysisSchedule ? (
+                  <div className="flex gap-3 mt-3 items-end justify-between">
+                    <span className="flex-1 text-[13px] sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-snug pl-[40px] text-left">
+                      {formatDateTimeKst(nextAnalysisSchedule.startTime)}
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-zinc-500 dark:text-zinc-400 shrink-0">
+                      담당: {nextAnalysisSchedule.creatorName}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="pl-[40px] mt-3 text-[13px] sm:text-sm text-zinc-400">예정된 분석 예약이 없습니다.</p>
+                )}
+              </button>
+
+              {/* 선수 상담 */}
+              <button
+                type="button"
+                disabled={!latestAthleteConsultation}
+                onClick={() =>
+                  latestAthleteConsultation &&
+                  router.push(`/consultations/${latestAthleteConsultation.id}`)
+                }
+                className={cn(
+                  "w-full min-w-0 text-left bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm transition-all",
+                  latestAthleteConsultation
+                    ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
+                    : "opacity-80 cursor-default"
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-indigo-50 dark:bg-indigo-950/30 text-indigo-500">
+                      <MessageSquare size={16} />
+                    </div>
+                    <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate">
+                      선수 상담
+                    </span>
+                  </div>
+                  {latestAthleteConsultation && <ChevronRight size={15} className="text-zinc-400 shrink-0" />}
+                </div>
+                {latestAthleteConsultation ? (
+                  <div className="flex gap-3 mt-3 items-end justify-between">
+                    <span className="flex-1 text-[13px] sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-snug pl-[40px] text-left">
+                      {latestAthleteConsultation.title}
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-zinc-500 dark:text-zinc-400 shrink-0">
+                      {formatShortDate(latestAthleteConsultation.date)} · {latestAthleteConsultation.coachName}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="pl-[40px] mt-3 text-[13px] sm:text-sm text-zinc-400">등록된 선수 상담 기록이 없습니다.</p>
+                )}
+              </button>
+
+              {/* 학부모 상담 */}
+              <button
+                type="button"
+                disabled={!latestParentConsultation}
+                onClick={() =>
+                  latestParentConsultation &&
+                  router.push(`/consultations/${latestParentConsultation.id}`)
+                }
+                className={cn(
+                  "w-full min-w-0 text-left bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm transition-all",
+                  latestParentConsultation
+                    ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
+                    : "opacity-80 cursor-default"
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-purple-50 dark:bg-purple-950/30 text-purple-500">
+                      <MessageSquare size={16} />
+                    </div>
+                    <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate">
+                      학부모 상담
+                    </span>
+                  </div>
+                  {latestParentConsultation && <ChevronRight size={15} className="text-zinc-400 shrink-0" />}
+                </div>
+                {latestParentConsultation ? (
+                  <div className="flex gap-3 mt-3 items-end justify-between">
+                    <span className="flex-1 text-[13px] sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-snug pl-[40px] text-left">
+                      {latestParentConsultation.title}
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-zinc-500 dark:text-zinc-400 shrink-0">
+                      {formatShortDate(latestParentConsultation.date)} · {latestParentConsultation.coachName}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="pl-[40px] mt-3 text-[13px] sm:text-sm text-zinc-400">등록된 학부모 상담 기록이 없습니다.</p>
+                )}
+              </button>
+
+              {/* 이전 대회 결과 */}
+              <div className="w-full min-w-0 bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-amber-50 dark:bg-amber-950/30 text-amber-500">
+                    <Trophy size={16} />
+                  </div>
+                  <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate">
+                    이전 대회 결과
+                  </span>
+                </div>
+                {pastTournament ? (
+                  <div className="flex gap-3 mt-3 items-end justify-between">
+                    <span className="flex-1 text-[13px] sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-snug pl-[40px] text-left">
+                      {pastTournament.name}
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-zinc-500 dark:text-zinc-400 shrink-0">
+                      {pastTournament.date}
+                      {pastTournament.score || pastTournament.rank
+                        ? ` · ${[pastTournament.score, pastTournament.rank].filter(Boolean).join(" / ")}`
+                        : ""}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="pl-[40px] mt-3 text-[13px] sm:text-sm text-zinc-400">이전 대회 기록이 없습니다.</p>
+                )}
+              </div>
+
+              {/* 다음 대회 일정 */}
+              <div className="w-full min-w-0 bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-500">
+                      <Calendar size={16} />
+                    </div>
+                    <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate">
+                      다음 대회 일정
+                    </span>
+                  </div>
+                  {nextTournament && (
+                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/30 dark:text-brand-navy-light shrink-0">
+                      {nextTournament.dDayLabel}
+                    </span>
+                  )}
+                </div>
+                {nextTournament ? (
+                  <div className="flex gap-3 mt-3 items-end justify-between">
+                    <span className="flex-1 text-[13px] sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-snug pl-[40px] text-left">
+                      {nextTournament.name}
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-zinc-500 dark:text-zinc-400 shrink-0 truncate">
+                      {nextTournament.date}
+                      {nextTournament.venue ? ` · ${nextTournament.venue}` : ""}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="pl-[40px] mt-3 text-[13px] sm:text-sm text-zinc-400">예정된 다음 대회가 없습니다.</p>
+                )}
+              </div>
+
+              {/* 레슨 */}
+              <button
+                type="button"
+                disabled={!latestLessonItem}
+                onClick={() => latestLessonItem && router.push(`/lessons/${latestLessonItem.id}`)}
+                className={cn(
+                  "w-full min-w-0 text-left bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm transition-all",
+                  latestLessonItem
+                    ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
+                    : "opacity-80 cursor-default"
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-500">
+                      <BookOpen size={16} />
+                    </div>
+                    <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate">
+                      레슨
+                    </span>
+                  </div>
+                  {latestLessonItem && <ChevronRight size={15} className="text-zinc-400 shrink-0" />}
+                </div>
+                {latestLessonItem ? (
+                  <div className="flex gap-3 mt-3 items-end justify-between">
+                    <span className="flex-1 text-[13px] sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-snug pl-[40px] text-left">
+                      {latestLessonItem.title}
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-zinc-500 dark:text-zinc-400 shrink-0">
+                      {latestLessonItem.date} · {latestLessonItem.coachName}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="pl-[40px] mt-3 text-[13px] sm:text-sm text-zinc-400">등록된 레슨 기록이 없습니다.</p>
+                )}
+              </button>
+
+              {/* 훈련 계획 */}
+              <button
+                type="button"
+                disabled={!latestPlanItem}
+                onClick={() => latestPlanItem && router.push(latestPlanItem.href)}
+                className={cn(
+                  "w-full min-w-0 text-left bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm transition-all",
+                  latestPlanItem
+                    ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
+                    : "opacity-80 cursor-default"
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-sky-50 dark:bg-sky-950/30 text-sky-500">
+                      <CalendarCheck size={16} />
+                    </div>
+                    <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate">
+                      훈련 계획
+                    </span>
+                  </div>
+                  {latestPlanItem && <ChevronRight size={15} className="text-zinc-400 shrink-0" />}
+                </div>
+                {latestPlanItem ? (
+                  <div className="flex gap-3 mt-3 items-end justify-between">
+                    <span className="flex-1 text-[13px] sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-snug pl-[40px] text-left">
+                      {latestPlanItem.preview || latestPlanItem.title}
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-zinc-500 dark:text-zinc-400 shrink-0">
+                      {latestPlanItem.date}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="pl-[40px] mt-3 text-[13px] sm:text-sm text-zinc-400">등록된 훈련 계획이 없습니다.</p>
+                )}
+              </button>
+
+              {/* 훈련 일지 */}
+              <button
+                type="button"
+                disabled={!latestJournalItem}
+                onClick={() => latestJournalItem && router.push(latestJournalItem.href)}
+                className={cn(
+                  "w-full min-w-0 text-left bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm transition-all",
+                  latestJournalItem
+                    ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
+                    : "opacity-80 cursor-default"
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-orange-50 dark:bg-orange-950/30 text-orange-500">
+                      <FileText size={16} />
+                    </div>
+                    <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate">
+                      훈련 일지
+                    </span>
+                  </div>
+                  {latestJournalItem && <ChevronRight size={15} className="text-zinc-400 shrink-0" />}
+                </div>
+                {latestJournalItem ? (
+                  <div className="flex gap-3 mt-3 items-end justify-between">
+                    <span className="flex-1 text-[13px] sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-snug pl-[40px] text-left">
+                      {latestJournalItem.preview || latestJournalItem.title}
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-zinc-500 dark:text-zinc-400 shrink-0">
+                      {latestJournalItem.date}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="pl-[40px] mt-3 text-[13px] sm:text-sm text-zinc-400">등록된 훈련 일지가 없습니다.</p>
+                )}
+              </button>
+
+              {/* 챌린지 */}
+              <button
+                type="button"
+                disabled={!latestChallengeItem}
+                onClick={() =>
+                  latestChallengeItem && router.push(`/training/challenges/${latestChallengeItem.id}`)
+                }
+                className={cn(
+                  "w-full min-w-0 text-left bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm transition-all",
+                  latestChallengeItem
+                    ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
+                    : "opacity-80 cursor-default"
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 bg-amber-50 dark:bg-amber-950/30 text-amber-500">
+                      <Trophy size={16} />
+                    </div>
+                    <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate">
+                      챌린지
+                    </span>
+                  </div>
+                  {latestChallengeItem && <ChevronRight size={15} className="text-zinc-400 shrink-0" />}
+                </div>
+                {latestChallengeItem ? (
+                  <div className="flex gap-3 mt-3 items-end justify-between">
+                    <span className="flex-1 text-[13px] sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-snug pl-[40px] text-left">
+                      {latestChallengeItem.title}
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-zinc-500 dark:text-zinc-400 shrink-0">
+                      {latestChallengeItem.date}
+                      {latestChallengeItem.score != null ? ` · ${latestChallengeItem.score}점` : ""}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="pl-[40px] mt-3 text-[13px] sm:text-sm text-zinc-400">등록된 챌린지 기록이 없습니다.</p>
+                )}
               </button>
             </div>
-          </div>
-        ) : (
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl py-10 text-center text-sm text-zinc-400">
-            등록된 스코어카드 기록이 없습니다.
-          </div>
-        )}
-      </section>
-
-      {/* ⑤ 활동 내역 */}
-      <section className="space-y-3">
-        <div className="flex items-center gap-2 px-1">
-          <Calendar size={18} className="text-sky-500" />
-          <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
-            활동 내역
-          </h3>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {/* 다음 분석 예약 */}
-          <button
-            type="button"
-            onClick={() => router.push("/schedule")}
-            className="sm:col-span-2 flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all cursor-pointer"
-          >
-            <div className="flex items-center justify-between mb-2">
-              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-sky-600 dark:text-sky-400">
-                <Clock size={14} />
-                다음 분석 예약
-              </span>
-              <ChevronRight size={15} className="text-zinc-400" />
-            </div>
-            {nextAnalysisSchedule ? (
-              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
-                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
-                  {formatDateTimeKst(nextAnalysisSchedule.startTime)}
-                </p>
-                <p className="text-sm text-zinc-500 mt-1 text-right">
-                  담당: {nextAnalysisSchedule.creatorName}
-                </p>
-              </div>
-            ) : (
-              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">예정된 분석 예약이 없습니다.</p>
-            )}
-          </button>
-
-          {/* 선수 상담 */}
-          <button
-            type="button"
-            disabled={!latestAthleteConsultation}
-            onClick={() =>
-              latestAthleteConsultation &&
-              router.push(`/consultations/${latestAthleteConsultation.id}`)
-            }
-            className={cn(
-              "flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm transition-all",
-              latestAthleteConsultation
-                ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
-                : "opacity-80 cursor-default"
-            )}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-indigo-600 dark:text-indigo-400">
-                <MessageSquare size={14} />
-                선수 상담
-              </span>
-              {latestAthleteConsultation && <ChevronRight size={15} className="text-zinc-400" />}
-            </div>
-            {latestAthleteConsultation ? (
-              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
-                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
-                  {latestAthleteConsultation.title}
-                </p>
-                <p className="text-sm text-zinc-500 mt-1 text-right">
-                  {formatShortDate(latestAthleteConsultation.date)} ·{" "}
-                  {latestAthleteConsultation.coachName}
-                </p>
-              </div>
-            ) : (
-              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">등록된 선수 상담 기록이 없습니다.</p>
-            )}
-          </button>
-
-          {/* 학부모 상담 */}
-          <button
-            type="button"
-            disabled={!latestParentConsultation}
-            onClick={() =>
-              latestParentConsultation &&
-              router.push(`/consultations/${latestParentConsultation.id}`)
-            }
-            className={cn(
-              "flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm transition-all",
-              latestParentConsultation
-                ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
-                : "opacity-80 cursor-default"
-            )}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-purple-600 dark:text-purple-400">
-                <MessageSquare size={14} />
-                학부모 상담
-              </span>
-              {latestParentConsultation && <ChevronRight size={15} className="text-zinc-400" />}
-            </div>
-            {latestParentConsultation ? (
-              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
-                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
-                  {latestParentConsultation.title}
-                </p>
-                <p className="text-sm text-zinc-500 mt-1 text-right">
-                  {formatShortDate(latestParentConsultation.date)} ·{" "}
-                  {latestParentConsultation.coachName}
-                </p>
-              </div>
-            ) : (
-              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">등록된 학부모 상담 기록이 없습니다.</p>
-            )}
-          </button>
-
-          {/* 이전 대회 결과 */}
-          <div className="flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm">
-            <div className="flex items-center gap-1.5 text-sm font-bold text-amber-600 dark:text-amber-400 mb-2">
-              <Trophy size={14} />
-              이전 대회 결과
-            </div>
-            {pastTournament ? (
-              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
-                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
-                  {pastTournament.name}
-                </p>
-                <p className="text-sm text-zinc-500 mt-1 text-right">
-                  {pastTournament.date}
-                  {pastTournament.score || pastTournament.rank
-                    ? ` · ${[pastTournament.score, pastTournament.rank].filter(Boolean).join(" / ")}`
-                    : ""}
-                </p>
-              </div>
-            ) : (
-              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">이전 대회 기록이 없습니다.</p>
-            )}
-          </div>
-
-          {/* 다음 대회 일정 */}
-          <div className="flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm">
-            <div className="flex items-center justify-between mb-2">
-              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-600 dark:text-emerald-400">
-                <Calendar size={14} />
-                다음 대회 일정
-              </span>
-              {nextTournament && (
-                <span className="px-2 py-0.5 rounded-full text-sm font-bold bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/30 dark:text-brand-navy-light">
-                  {nextTournament.dDayLabel}
-                </span>
-              )}
-            </div>
-            {nextTournament ? (
-              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
-                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
-                  {nextTournament.name}
-                </p>
-                <p className="text-sm text-zinc-500 mt-1 truncate text-right">
-                  {nextTournament.date}
-                  {nextTournament.venue ? ` · ${nextTournament.venue}` : ""}
-                </p>
-              </div>
-            ) : (
-              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">예정된 다음 대회가 없습니다.</p>
-            )}
-          </div>
-
-          {/* 레슨 */}
-          <button
-            type="button"
-            disabled={!latestLessonItem}
-            onClick={() => latestLessonItem && router.push(`/lessons/${latestLessonItem.id}`)}
-            className={cn(
-              "flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm transition-all",
-              latestLessonItem
-                ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
-                : "opacity-80 cursor-default"
-            )}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-600 dark:text-emerald-400">
-                <BookOpen size={14} />
-                레슨
-              </span>
-              {latestLessonItem && <ChevronRight size={15} className="text-zinc-400" />}
-            </div>
-            {latestLessonItem ? (
-              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
-                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
-                  {latestLessonItem.title}
-                </p>
-                <p className="text-sm text-zinc-500 mt-1 text-right">
-                  {latestLessonItem.date} · {latestLessonItem.coachName}
-                </p>
-              </div>
-            ) : (
-              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">등록된 레슨 기록이 없습니다.</p>
-            )}
-          </button>
-
-          {/* 훈련 계획 */}
-          <button
-            type="button"
-            disabled={!latestPlanItem}
-            onClick={() => latestPlanItem && router.push(latestPlanItem.href)}
-            className={cn(
-              "flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm transition-all",
-              latestPlanItem
-                ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
-                : "opacity-80 cursor-default"
-            )}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-sky-600 dark:text-sky-400">
-                <CalendarCheck size={14} />
-                훈련 계획
-              </span>
-              {latestPlanItem && <ChevronRight size={15} className="text-zinc-400" />}
-            </div>
-            {latestPlanItem ? (
-              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
-                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
-                  {latestPlanItem.preview || latestPlanItem.title}
-                </p>
-                <p className="text-sm text-zinc-500 mt-1 text-right">
-                  {latestPlanItem.date}
-                </p>
-              </div>
-            ) : (
-              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">등록된 훈련 계획이 없습니다.</p>
-            )}
-          </button>
-
-          {/* 훈련 일지 */}
-          <button
-            type="button"
-            disabled={!latestJournalItem}
-            onClick={() => latestJournalItem && router.push(latestJournalItem.href)}
-            className={cn(
-              "flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm transition-all",
-              latestJournalItem
-                ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
-                : "opacity-80 cursor-default"
-            )}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-orange-600 dark:text-orange-400">
-                <FileText size={14} />
-                훈련 일지
-              </span>
-              {latestJournalItem && <ChevronRight size={15} className="text-zinc-400" />}
-            </div>
-            {latestJournalItem ? (
-              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
-                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
-                  {latestJournalItem.preview || latestJournalItem.title}
-                </p>
-                <p className="text-sm text-zinc-500 mt-1 text-right">
-                  {latestJournalItem.date}
-                </p>
-              </div>
-            ) : (
-              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">등록된 훈련 일지가 없습니다.</p>
-            )}
-          </button>
-
-          {/* 챌린지 */}
-          <button
-            type="button"
-            disabled={!latestChallengeItem}
-            onClick={() =>
-              latestChallengeItem && router.push(`/training/challenges/${latestChallengeItem.id}`)
-            }
-            className={cn(
-              "flex flex-col justify-between min-h-[124px] sm:min-h-[132px] min-w-0 text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-4 sm:p-5 shadow-sm transition-all",
-              latestChallengeItem
-                ? "hover:border-brand-navy/30 hover:shadow-md cursor-pointer"
-                : "opacity-80 cursor-default"
-            )}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <span className="inline-flex items-center gap-1.5 text-sm font-bold text-amber-600 dark:text-amber-400">
-                <Trophy size={14} />
-                챌린지
-              </span>
-              {latestChallengeItem && <ChevronRight size={15} className="text-zinc-400" />}
-            </div>
-            {latestChallengeItem ? (
-              <div className="pl-5 min-w-0 flex-1 flex flex-col justify-between">
-                <p className="text-sm sm:text-base font-normal text-zinc-900 dark:text-zinc-50 truncate">
-                  {latestChallengeItem.title}
-                </p>
-                <p className="text-sm text-zinc-500 mt-1 text-right">
-                  {latestChallengeItem.date}
-                  {latestChallengeItem.score != null ? ` · ${latestChallengeItem.score}점` : ""}
-                </p>
-              </div>
-            ) : (
-              <p className="pl-5 text-sm text-zinc-400 py-1 flex-1 flex items-center">등록된 챌린지 기록이 없습니다.</p>
-            )}
-          </button>
-        </div>
-      </section>
+          </section>
         </>
-      )}
+      )
+      }
 
       <FeedbackComposerModal
         open={composerOpen}
@@ -1685,9 +1737,9 @@ export default function AthleteDashboard({
         athleteName={athlete.name}
         defaultRole={
           userRole &&
-          ["admin", "head_coach", "headquarter", "super_admin", "superadmin"].includes(
-            userRole
-          )
+            ["admin", "head_coach", "headquarter", "super_admin", "superadmin"].includes(
+              userRole
+            )
             ? "director"
             : "coach"
         }
@@ -1707,36 +1759,38 @@ export default function AthleteDashboard({
         playerName={athlete.name}
       />
 
-      {selectedPrescription && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setSelectedPrescription(null)}
-        >
+      {
+        selectedPrescription && (
           <div
-            className="w-full max-w-lg max-h-[82vh] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-xl flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+            onClick={() => setSelectedPrescription(null)}
           >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100 dark:border-zinc-800">
-              <h4 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
-                {selectedPrescription.title}
-              </h4>
-              <button
-                type="button"
-                onClick={() => setSelectedPrescription(null)}
-                className="p-1.5 rounded-full text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 dark:hover:text-zinc-200 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                aria-label="닫기"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="p-5 overflow-y-auto">
-              <p className="text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words">
-                {selectedPrescription.fullText}
-              </p>
+            <div
+              className="w-full max-w-lg max-h-[82vh] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-xl flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100 dark:border-zinc-800">
+                <h4 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
+                  {selectedPrescription.title}
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPrescription(null)}
+                  className="p-1.5 rounded-full text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 dark:hover:text-zinc-200 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  aria-label="닫기"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="p-5 overflow-y-auto">
+                <p className="text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words">
+                  {selectedPrescription.fullText}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )
+      }
+    </div >
   );
 }

@@ -28,6 +28,7 @@ import { CustomVideoPlayer } from "@/components/ui/CustomVideoPlayer";
 import { VoiceInputButton } from "@/components/ui/VoiceInputButton";
 import { ScheduleEventDialog } from "@/components/schedule/ScheduleEventDialog";
 import { saveEvent } from "@/lib/schedule-sync";
+import { fetchLessonFeedbacks, LessonFeedbackComment } from "@/lib/lesson-feedback-sync";
 
 const ALL_SLOTS = [
     "07:00", "07:30", "08:00", "08:30", "09:00", "09:30",
@@ -89,13 +90,40 @@ function extractPlayerAnalysisFromContent(content: string): string {
 function extractCoachAnalysisFromContent(content: string): string {
     let text = stripMemoFromContent(content);
     if (!text) return "";
-    const trainerIdx = text.indexOf("[분석 내용 - 트레이너]");
-    if (trainerIdx !== -1) {
-        text = text.substring(0, trainerIdx).trim();
-    }
     const coachIdx = text.indexOf("[분석 내용 - 코치]");
     if (coachIdx === -1) return "";
-    return text.substring(coachIdx + "[분석 내용 - 코치]".length).trim();
+    let afterCoach = text.substring(coachIdx + "[분석 내용 - 코치]".length);
+    const stopMarkers = ["[분석 내용 - 트레이너]", "[트레이너 내용]", "[교정 후]"];
+    let cutIdx = afterCoach.length;
+    for (const marker of stopMarkers) {
+        const idx = afterCoach.indexOf(marker);
+        if (idx !== -1 && idx < cutIdx) {
+            cutIdx = idx;
+        }
+    }
+    return afterCoach.substring(0, cutIdx).trim();
+}
+
+function extractTrainerAnalysisFromContent(content: string): string {
+    let text = stripMemoFromContent(content);
+    if (!text) return "";
+    const markers = ["[분석 내용 - 트레이너]", "[트레이너 내용]"];
+    let trainerIdx = -1;
+    let matchedMarker = "";
+    for (const m of markers) {
+        const idx = text.indexOf(m);
+        if (idx !== -1 && (trainerIdx === -1 || idx < trainerIdx)) {
+            trainerIdx = idx;
+            matchedMarker = m;
+        }
+    }
+    if (trainerIdx === -1) return "";
+    let afterTrainer = text.substring(trainerIdx + matchedMarker.length);
+    const afterIdx = afterTrainer.indexOf("[교정 후]");
+    if (afterIdx !== -1) {
+        afterTrainer = afterTrainer.substring(0, afterIdx);
+    }
+    return afterTrainer.trim();
 }
 
 function extractAnalysisBodyFromContent(content: string): string {
@@ -203,7 +231,7 @@ function CreateAnalysisContent() {
     useEffect(() => {
         // Check if we need to reopen history modal
         if (sessionStorage.getItem('openAnalysisHistoryModal') === 'true') {
-            setIsAnalysisHistoryModalOpen(true);
+            setAnalysisHistorySection("player");
             sessionStorage.removeItem('openAnalysisHistoryModal');
         }
 
@@ -215,10 +243,13 @@ function CreateAnalysisContent() {
                 const data = JSON.parse(draft);
                 if (data.selectedPlayers) setSelectedPlayers(data.selectedPlayers);
                 if (data.selectedPart) setSelectedPart(data.selectedPart as LessonType);
-                if (data.lessonDate) { setLessonDate(data.lessonDate); setIsTimeModified(true); }
-                if (data.startSlot) { setStartSlot(data.startSlot); setIsTimeModified(true); }
-                if (data.endSlot) { setEndSlot(data.endSlot); setIsTimeModified(true); }
-                if (data.period) setPeriod(data.period);
+                if (data.isTimeModified === true) {
+                    if (data.lessonDate) setLessonDate(data.lessonDate);
+                    if (data.startSlot) setStartSlot(data.startSlot);
+                    if (data.endSlot) setEndSlot(data.endSlot);
+                    if (data.period) setPeriod(data.period);
+                    setIsTimeModified(true);
+                }
                 if (data.lessonContent) setLessonContent(data.lessonContent);
                 if (data.coachContent) setCoachContent(data.coachContent);
                 if (data.trainerContent) setTrainerContent(data.trainerContent);
@@ -242,11 +273,14 @@ function CreateAnalysisContent() {
             setLessonDate(dateParam);
             setIsTimeModified(true);
         } else {
-            let hasDraftDate = false;
+            let hasModifiedDraftDate = false;
             try {
-                if (draft) hasDraftDate = Boolean(JSON.parse(draft).lessonDate);
+                if (draft) {
+                    const parsed = JSON.parse(draft);
+                    hasModifiedDraftDate = parsed?.isTimeModified === true && Boolean(parsed?.lessonDate);
+                }
             } catch {}
-            if (!hasDraftDate) {
+            if (!hasModifiedDraftDate) {
                 fetchServerKstNow().then(({ kstDate }) => setLessonDate(kstDate));
             }
         }
@@ -278,7 +312,7 @@ function CreateAnalysisContent() {
                     setCurrentCoachName(user.user_metadata.name);
                 }
 
-                if (dbUser && dbUser.role !== 'coach' && dbUser.role !== 'admin') {
+                if (dbUser && !['coach', 'admin', 'headquarter', 'super_admin', 'superadmin'].includes(dbUser.role)) {
                     alert("분석 작성 권한이 없습니다.");
                     router.push("/analysis");
                 }
@@ -477,7 +511,9 @@ function CreateAnalysisContent() {
 
     // Modals & History State
     const [isGoalHistoryModalOpen, setIsGoalHistoryModalOpen] = useState(false);
-    const [isAnalysisHistoryModalOpen, setIsAnalysisHistoryModalOpen] = useState(false);
+    const [analysisHistorySection, setAnalysisHistorySection] = useState<"player" | "coach" | "trainer" | null>(null);
+    const [athleteFeedbacks, setAthleteFeedbacks] = useState<LessonFeedbackComment[]>([]);
+    const [isFeedbackExpanded, setIsFeedbackExpanded] = useState(false);
     const [isMemoHistoryModalOpen, setIsMemoHistoryModalOpen] = useState(false);
     const [isReferenceModalOpen, setIsReferenceModalOpen] = useState(false);
     const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
@@ -540,6 +576,33 @@ function CreateAnalysisContent() {
             .filter(item => item.content.length > 0);
     }, [allAnalyses]);
 
+    const trainerAnalysisBodies = useMemo(() => {
+        return allAnalyses
+            .map(a => ({
+                ...a,
+                content: extractTrainerAnalysisFromContent(a.content),
+            }))
+            .filter(item => item.content.length > 0);
+    }, [allAnalyses]);
+
+    const feedbackRecords = useMemo(() => {
+        const analysisMap = new Map(allAnalyses.map((a) => [a.id, a]));
+        return athleteFeedbacks
+            .filter((fb) => fb.analysis_id && analysisMap.has(fb.analysis_id) && fb.content?.trim())
+            .map((fb) => {
+                const linked = analysisMap.get(fb.analysis_id!)!;
+                return {
+                    ...linked,
+                    _uniqueKey: fb.id,
+                    id: fb.analysis_id!,
+                    coachName: fb.author_name || "-",
+                    content: fb.content,
+                    created_at: fb.created_at,
+                    date: fb.created_at ? fb.created_at.slice(0, 10) : linked.date,
+                } as LessonRecord;
+            });
+    }, [athleteFeedbacks, allAnalyses]);
+
     const analysisMemos = useMemo(() => {
         return allAnalyses
             .filter(a => currentCoachId && (a.coachId === currentCoachId || currentUserRole === "super_admin"))
@@ -573,6 +636,7 @@ function CreateAnalysisContent() {
             startSlot,
             endSlot,
             period,
+            isTimeModified,
             goalContent,
             lessonContent,
             coachContent,
@@ -580,7 +644,7 @@ function CreateAnalysisContent() {
             memoContent
         };
         sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-    }, [selectedPlayers, selectedPart, lessonDate, startSlot, endSlot, period, goalContent, lessonContent, coachContent, trainerContent, memoContent, isAborting]);
+    }, [selectedPlayers, selectedPart, lessonDate, startSlot, endSlot, period, isTimeModified, goalContent, lessonContent, coachContent, trainerContent, memoContent, isAborting]);
 
     useEffect(() => {
         fetchLessonTemplates().then(data => setDbTemplates([...data].reverse()));
@@ -611,6 +675,7 @@ function CreateAnalysisContent() {
     useEffect(() => {
         if (!lastSelectedPlayer) {
             setPlayerSummary(null);
+            setAthleteFeedbacks([]);
             return;
         }
         let cancelled = false;
@@ -679,6 +744,18 @@ function CreateAnalysisContent() {
                         ? { name: nextT.name, date: `${nextT.year}.${nextT.date}` }
                         : null,
                 });
+
+                if (athleteRow?.id) {
+                    fetchLessonFeedbacks({ athleteId: athleteRow.id })
+                        .then((res) => {
+                            if (!cancelled) setAthleteFeedbacks(res.comments || []);
+                        })
+                        .catch(() => {
+                            if (!cancelled) setAthleteFeedbacks([]);
+                        });
+                } else {
+                    setAthleteFeedbacks([]);
+                }
             } catch (err) {
                 console.error("Failed to load player summary:", err);
             }
@@ -1057,7 +1134,7 @@ function CreateAnalysisContent() {
                                         <LinkedLessonCard
                                             part={selectedPart}
                                             lesson={matchedPlayerAnalysis}
-                                            onMoreClick={() => setIsAnalysisHistoryModalOpen(true)}
+                                            onMoreClick={() => setAnalysisHistorySection("player")}
                                             moreText="더보기 (다른 분석 찾기)"
                                             emptyText="선택된 선수 분석 내용이 없습니다."
                                             readOnly={false}
@@ -1082,9 +1159,34 @@ function CreateAnalysisContent() {
                                         <LinkedLessonCard
                                             part={selectedPart}
                                             lesson={matchedCoachAnalysis}
-                                            onMoreClick={() => setIsAnalysisHistoryModalOpen(true)}
+                                            onMoreClick={() => setAnalysisHistorySection("coach")}
                                             moreText="더보기 (다른 분석 찾기)"
                                             emptyText="선택된 코치 분석 내용이 없습니다."
+                                            readOnly={false}
+                                        />
+                                    </section>
+                                );
+                            })()}
+
+                            {/* 2-3. 최근 분석 내용 - 트레이너 */}
+                            {(() => {
+                                const matchedTrainerAnalysis = selectedPart === "all"
+                                    ? (trainerAnalysisBodies[0] || null)
+                                    : (trainerAnalysisBodies.find(l => l.category?.toLowerCase() === selectedPart.toLowerCase()) || null);
+                                if (!matchedTrainerAnalysis) return null;
+                                return (
+                                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm">
+                                        <div className="flex items-center justify-between mb-2">
+                                            <SectionTitle>
+                                                <FileText size={18} className="text-emerald-600 dark:text-emerald-400" /> 최근 분석 내용 - 트레이너
+                                            </SectionTitle>
+                                        </div>
+                                        <LinkedLessonCard
+                                            part={selectedPart}
+                                            lesson={matchedTrainerAnalysis}
+                                            onMoreClick={() => setAnalysisHistorySection("trainer")}
+                                            moreText="더보기 (다른 분석 찾기)"
+                                            emptyText="선택된 트레이너 분석 내용이 없습니다."
                                             readOnly={false}
                                         />
                                     </section>
@@ -1140,6 +1242,71 @@ function CreateAnalysisContent() {
                                 </section>
                             )}
 
+                            {/* 2-4. 최근 피드백 (파트별 분석에 연결된 피드백 + 아코디언 더보기) */}
+                            {currentUserRole !== "athlete" && currentUserRole !== "parent" && (() => {
+                                const partFeedbacks = selectedPart === "all"
+                                    ? feedbackRecords
+                                    : feedbackRecords.filter(f => f.category?.toLowerCase() === selectedPart.toLowerCase());
+                                if (partFeedbacks.length === 0) return null;
+                                const visibleFeedbacks = isFeedbackExpanded ? partFeedbacks : partFeedbacks.slice(0, 1);
+                                return (
+                                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm space-y-3">
+                                        <div className="flex items-center justify-between">
+                                            <SectionTitle className="flex items-center gap-2">
+                                                <MessageSquare size={18} className="text-indigo-500" />
+                                                <span>최근 피드백</span>
+                                                <span className="w-5 h-5 rounded-full bg-brand-navy text-white text-[11px] font-bold inline-flex items-center justify-center shrink-0">
+                                                    {partFeedbacks.length}
+                                                </span>
+                                            </SectionTitle>
+                                        </div>
+                                        <div className="space-y-2.5">
+                                            {visibleFeedbacks.map((fb, idx) => (
+                                                <div
+                                                    key={(fb as any)._uniqueKey || `${fb.id}-${idx}`}
+                                                    onClick={() => router.push(`/analysis/${fb.id}`)}
+                                                    className="bg-zinc-50/70 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 p-4 rounded-2xl flex flex-col relative transition-all hover:border-brand-navy/30 cursor-pointer"
+                                                >
+                                                    <div className="flex items-center justify-between mb-2">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="text-xs font-black px-2 py-0.5 rounded-md bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/20 dark:text-brand-navy-light uppercase">
+                                                                {fb.category}
+                                                            </span>
+                                                            {fb.coachName && (
+                                                                <span className="text-xs font-medium text-zinc-500">{fb.coachName}</span>
+                                                            )}
+                                                        </div>
+                                                        <span className="text-[11px] text-zinc-400">
+                                                            {fb.created_at ? new Date(fb.created_at).toLocaleDateString("ko-KR") : ""}
+                                                        </span>
+                                                    </div>
+                                                    <div className="text-sm text-zinc-900 dark:text-zinc-100 whitespace-pre-wrap break-words leading-relaxed">
+                                                        {fb.content}
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        {partFeedbacks.length > 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setIsFeedbackExpanded((prev) => !prev)}
+                                                className="w-full py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 text-xs font-bold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                                            >
+                                                {isFeedbackExpanded ? (
+                                                    <>
+                                                        접기 <ChevronUp size={14} />
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        더보기 ({partFeedbacks.length - 1}개 더) <ChevronDown size={14} />
+                                                    </>
+                                                )}
+                                            </button>
+                                        )}
+                                    </section>
+                                );
+                            })()}
+
                             {/* Reference Data Box */}
                             <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm">
                                 <div className="flex items-center justify-between">
@@ -1170,101 +1337,6 @@ function CreateAnalysisContent() {
                             </span>
                         </div>
                     </div>
-
-                    {/* ── 3. 교정전 (Before) ── */}
-                    <section id="before-correction-section" className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-sm space-y-6">
-                        <SectionTitle className="mb-6">
-                            <CheckCircle2 size={20} className="text-zinc-400" /> 교정전 (Before)
-                        </SectionTitle>
-
-
-                        {/* File Attachment */}
-                        <div className="space-y-2">
-                            <div className="flex flex-col gap-3">
-                                {attachedFiles.length > 0 && (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
-                                        {attachedFiles.map((file, idx) => {
-                                            const url = URL.createObjectURL(file);
-                                            return (
-                                                <div key={`new-${idx}`} className="relative group rounded-xl overflow-hidden border-2 border-brand-navy border-dashed bg-black w-full aspect-video">
-                                                    {file.type.startsWith('video/') ? (
-                                                        <CustomVideoPlayer src={url} className="w-full h-full" hideCustomControls />
-                                                    ) : (
-                                                        <img src={url} alt="새 첨부" className="w-full h-full object-contain" />
-                                                    )}
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => removeFile(idx)}
-                                                        className="absolute top-2 right-2 p-2 bg-black/60 hover:bg-red-500 text-white rounded-lg transition-colors opacity-100 z-10"
-                                                    >
-                                                        <X size={16} />
-                                                    </button>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                                <div className="flex items-center gap-4">
-                                    <FileUploadButton label="파일 추가" multiple onChange={handleFileChange} accept="image/*,video/*" />
-                                    <FileUploadButton label="바로 촬영" icon={<Video size={16} className="text-zinc-500" />} accept="video/*" onChange={handleFileChange} />
-                                </div>
-                            </div>
-                        </div>
-
-                    </section>
-
-                    {/* ── 교정후 (After) ── */}
-                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-sm space-y-6">
-                        <SectionTitle className="mb-6">
-                            <CheckCircle2 size={20} className="text-brand-navy dark:text-brand-navy-light" /> 교정후 (After)
-                        </SectionTitle>
-
-                        <div className="space-y-2">
-                            <div className="flex flex-col gap-3">
-                                {afterAttachedFiles.length > 0 && (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
-                                        {afterAttachedFiles.map((file, idx) => {
-                                            const url = URL.createObjectURL(file);
-                                            return (
-                                                <div key={`new-after-${idx}`} className="relative group rounded-xl overflow-hidden border-2 border-brand-navy border-dashed bg-black w-full aspect-video">
-                                                    {file.type.startsWith('video/') ? (
-                                                        <CustomVideoPlayer src={url} className="w-full h-full" hideCustomControls />
-                                                    ) : (
-                                                        <img src={url} alt="새 첨부" className="w-full h-full object-contain" />
-                                                    )}
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => removeAfterFile(idx)}
-                                                        className="absolute top-2 right-2 p-2 bg-black/60 hover:bg-red-500 text-white rounded-lg transition-colors opacity-100 z-10"
-                                                    >
-                                                        <X size={16} />
-                                                    </button>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                                <div className="flex items-center gap-4">
-                                    <button
-                                        type="button"
-                                        onClick={() => afterFileInputRef.current?.click()}
-                                        className="flex items-center gap-2 px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
-                                    >
-                                        <Upload size={16} className="text-zinc-500" /> 파일 추가
-                                    </button>
-                                    <FileUploadButton label="바로 촬영" icon={<Video size={16} className="text-zinc-500" />} accept="video/*" onChange={handleAfterFileChange} />
-                                    <input
-                                        type="file"
-                                        ref={afterFileInputRef}
-                                        multiple
-                                        className="hidden"
-                                        onChange={handleAfterFileChange}
-                                        accept="image/*,video/*"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                    </section>
 
                     {/* ── 분석자료 ── */}
                     <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-sm space-y-6">
@@ -1786,9 +1858,15 @@ function CreateAnalysisContent() {
 
             {/* Analysis History Modal */}
             <LessonHistoryModal
-                isOpen={isAnalysisHistoryModalOpen}
-                onClose={() => setIsAnalysisHistoryModalOpen(false)}
-                allLessons={analysisBodies}
+                isOpen={analysisHistorySection !== null}
+                onClose={() => setAnalysisHistorySection(null)}
+                allLessons={
+                    analysisHistorySection === "coach"
+                        ? coachAnalysisBodies
+                        : analysisHistorySection === "trainer"
+                            ? trainerAnalysisBodies
+                            : playerAnalysisBodies
+                }
                 historySelectedPart={analysisHistorySelectedPart}
                 setHistorySelectedPart={setAnalysisHistorySelectedPart}
                 historySearchQuery={analysisHistorySearchQuery}
@@ -1799,8 +1877,15 @@ function CreateAnalysisContent() {
                 setConnectedLessonId={() => {}}
                 partOptions={analysisModalPartOptions}
                 readOnly={true}
-                title="최근 분석 내용 찾아보기"
+                title={
+                    analysisHistorySection === "coach"
+                        ? "최근 분석 내용 - 코치 찾아보기"
+                        : analysisHistorySection === "trainer"
+                            ? "최근 분석 내용 - 트레이너 찾아보기"
+                            : "최근 분석 내용 - 선수 찾아보기"
+                }
                 itemType="analysis"
+                singleSectionOnly={true}
             />
 
             <ReferenceDataModal

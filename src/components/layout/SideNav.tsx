@@ -135,7 +135,6 @@ const menuItems = [
             { key: "parents", title: "학부모 관리", href: "/system/parents" },
             { key: "permissions", title: "권한 관리", href: "/system/permissions" },
             { key: "menu-management", title: "메뉴 관리", href: "/system/menu-management" },
-            { key: "push-rules", title: "앱푸쉬 관리", href: "/system/push-rules" },
         ],
     },
     {
@@ -313,13 +312,13 @@ export function SideNav() {
 
         const isHQOrOffice = userRole === "headquarter" || userRole === "office";
 
-        // Hide Admin & System menus explicitly for athletes
-        if (userRole === "athlete" && (item.title === "운영/관리" || item.title === "시스템 관리" || item.title === "테스트")) {
+        // Hide Admin & System menus explicitly for athletes and parents
+        if ((userRole === "athlete" || userRole === "parent") && (item.title === "운영/관리" || item.title === "시스템 관리" || item.title === "테스트")) {
             return false;
         }
 
-        // Hide System menus explicitly for coaches
-        if (userRole === "coach" && item.title === "시스템 관리") {
+        // System menu is only visible to admins (handled above) and HQ/Office
+        if (item.title === "시스템 관리" && !isHQOrOffice) {
             return false;
         }
 

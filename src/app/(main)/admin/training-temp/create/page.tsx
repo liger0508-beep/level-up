@@ -199,7 +199,7 @@ function CreateTrainingContent() {
                 }
 
                 // RBAC Check
-                if (dbUser && dbUser.role !== 'coach' && dbUser.role !== 'admin') {
+                if (dbUser && !['coach', 'admin', 'headquarter', 'super_admin', 'superadmin'].includes(dbUser.role)) {
                     alert("훈련 작성 권한이 없습니다.");
                     router.push("/admin/training-temp");
                 }

@@ -440,10 +440,10 @@ export async function PATCH(request: Request) {
   try {
     const auth = await getCurrentStaffUser();
     if ("error" in auth) return auth.error;
-    const { supabaseAdmin } = auth;
+    const { userRow, supabaseAdmin } = auth;
 
     const body = await request.json();
-    const { action, ids } = body;
+    const { action, ids, id, content } = body;
 
     if (action === "mark_read" && Array.isArray(ids) && ids.length > 0) {
       const { error } = await supabaseAdmin
@@ -452,6 +452,52 @@ export async function PATCH(request: Request) {
         .in("id", ids);
 
       if (error && !isMissingTableError(error)) throw error;
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === "update_content" && id) {
+      const trimmed = typeof content === "string" ? content.trim() : "";
+      if (!trimmed) {
+        return NextResponse.json(
+          { error: "피드백 내용을 입력해주세요." },
+          { status: 400 }
+        );
+      }
+
+      const { data: target } = await supabaseAdmin
+        .from("lesson_feedback_comments")
+        .select("id, author_id")
+        .eq("id", id)
+        .maybeSingle();
+
+      if (!target) {
+        return NextResponse.json(
+          { error: "피드백을 찾을 수 없습니다." },
+          { status: 404 }
+        );
+      }
+
+      const isSuperAdmin =
+        userRow.role === "super_admin" ||
+        userRow.role === "superadmin" ||
+        userRow.name === "슈퍼관리자";
+
+      if (target.author_id !== userRow.id && !isSuperAdmin) {
+        return NextResponse.json(
+          { error: "수정 권한이 없습니다." },
+          { status: 403 }
+        );
+      }
+
+      const { data: updated, error } = await supabaseAdmin
+        .from("lesson_feedback_comments")
+        .update({ content: trimmed })
+        .eq("id", id)
+        .select("*")
+        .single();
+
+      if (error) throw error;
+      return NextResponse.json({ comment: updated });
     }
 
     return NextResponse.json({ success: true });

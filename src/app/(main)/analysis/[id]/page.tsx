@@ -7,7 +7,8 @@ import { Edit2, Trash2, ChevronLeft, ChevronRight, MoreVertical, CheckCircle2, U
 import FeedbackComposerModal from "@/components/lesson-feedback/FeedbackComposerModal";
 import {
     fetchLessonFeedbacks,
-    FEEDBACK_ROLE_META,
+    updateLessonFeedback,
+    deleteLessonFeedback,
     FeedbackAuthorRole,
     FeedbackMediaItem,
     LessonFeedbackComment,
@@ -52,6 +53,10 @@ export default function AnalysisDetailPage() {
     const [feedbackComposerOpen, setFeedbackComposerOpen] = useState(false);
     const [feedbackDefaultRole, setFeedbackDefaultRole] = useState<FeedbackAuthorRole>("coach");
     const [previewFeedbackMedia, setPreviewFeedbackMedia] = useState<FeedbackMediaItem | null>(null);
+    const [editingFeedbackId, setEditingFeedbackId] = useState<string | null>(null);
+    const [editingFeedbackText, setEditingFeedbackText] = useState("");
+    const [isUpdatingFeedback, setIsUpdatingFeedback] = useState(false);
+    const [deletingFeedbackId, setDeletingFeedbackId] = useState<string | null>(null);
 
     useEffect(() => {
         // 모바일 크롬 등에서 이전 페이지의 스크롤 위치가 유지되는 현상 방지
@@ -758,36 +763,122 @@ export default function AnalysisDetailPage() {
                             {feedbackComments.length > 0 ? (
                                 <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-3xl shadow-sm space-y-2.5">
                                     {feedbackComments.map((fc) => {
-                                        const meta = FEEDBACK_ROLE_META[fc.author_role] || FEEDBACK_ROLE_META.coach;
+                                        const isSuperAdmin =
+                                            currentUser?.role === "super_admin" ||
+                                            currentUser?.role === "superadmin" ||
+                                            currentUser?.name === "슈퍼관리자";
+                                        const canManage = Boolean(
+                                            currentUser && (fc.author_id === currentUser.id || isSuperAdmin)
+                                        );
+                                        const isEditing = editingFeedbackId === fc.id;
                                         return (
                                             <div
                                                 key={fc.id}
                                                 className="rounded-2xl bg-zinc-50 dark:bg-zinc-800/70 border border-zinc-100 dark:border-zinc-800 p-3.5 space-y-2"
                                             >
                                                 <div className="flex items-center justify-between gap-2">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
-                                                            {fc.author_name}
-                                                        </span>
-                                                        <span className={cn("px-2 py-0.5 rounded-full text-xs font-semibold border", meta.badgeClass)}>
-                                                            {meta.label}
-                                                        </span>
-                                                    </div>
-                                                    <span className="text-xs text-zinc-400">
-                                                        {new Date(fc.created_at).toLocaleString("ko-KR", {
-                                                            timeZone: "Asia/Seoul",
-                                                            month: "2-digit",
-                                                            day: "2-digit",
-                                                            hour: "2-digit",
-                                                            minute: "2-digit",
-                                                            hour12: false,
-                                                        })}
+                                                    <span className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
+                                                        {fc.author_name}
                                                     </span>
+                                                    <div className="flex items-center gap-2 shrink-0">
+                                                        <span className="text-xs text-zinc-400">
+                                                            {new Date(fc.created_at).toLocaleString("ko-KR", {
+                                                                timeZone: "Asia/Seoul",
+                                                                month: "2-digit",
+                                                                day: "2-digit",
+                                                                hour: "2-digit",
+                                                                minute: "2-digit",
+                                                                hour12: false,
+                                                            })}
+                                                        </span>
+                                                        {canManage && !isEditing && (
+                                                            <div className="flex items-center gap-1">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setEditingFeedbackId(fc.id);
+                                                                        setEditingFeedbackText(fc.content || "");
+                                                                    }}
+                                                                    className="p-1 text-zinc-400 hover:text-brand-navy dark:hover:text-white transition-colors cursor-pointer"
+                                                                    aria-label="피드백 수정"
+                                                                >
+                                                                    <Edit2 size={13} />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={deletingFeedbackId === fc.id}
+                                                                    onClick={async () => {
+                                                                        if (!window.confirm("이 피드백을 삭제하시겠습니까?")) return;
+                                                                        setDeletingFeedbackId(fc.id);
+                                                                        try {
+                                                                            await deleteLessonFeedback(fc.id);
+                                                                            setFeedbackComments((prev) => prev.filter((item) => item.id !== fc.id));
+                                                                        } catch (err: any) {
+                                                                            alert(err?.message || "삭제에 실패했습니다.");
+                                                                        } finally {
+                                                                            setDeletingFeedbackId(null);
+                                                                        }
+                                                                    }}
+                                                                    className="p-1 text-zinc-400 hover:text-red-500 transition-colors cursor-pointer disabled:opacity-40"
+                                                                    aria-label="피드백 삭제"
+                                                                >
+                                                                    <Trash2 size={13} />
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                    </div>
                                                 </div>
-                                                {fc.content && (
-                                                    <p className="text-sm text-zinc-700 dark:text-zinc-200 whitespace-pre-wrap break-words leading-relaxed">
-                                                        {fc.content}
-                                                    </p>
+                                                {isEditing ? (
+                                                    <div className="space-y-2">
+                                                        <textarea
+                                                            value={editingFeedbackText}
+                                                            onChange={(e) => setEditingFeedbackText(e.target.value)}
+                                                            rows={3}
+                                                            className="w-full rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/30 resize-y"
+                                                        />
+                                                        <div className="flex justify-end gap-2">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setEditingFeedbackId(null);
+                                                                    setEditingFeedbackText("");
+                                                                }}
+                                                                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-500 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 cursor-pointer"
+                                                            >
+                                                                취소
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={isUpdatingFeedback || !editingFeedbackText.trim()}
+                                                                onClick={async () => {
+                                                                    setIsUpdatingFeedback(true);
+                                                                    try {
+                                                                        const { comment } = await updateLessonFeedback(fc.id, editingFeedbackText);
+                                                                        setFeedbackComments((prev) =>
+                                                                            prev.map((item) =>
+                                                                                item.id === fc.id ? { ...item, content: comment.content } : item
+                                                                            )
+                                                                        );
+                                                                        setEditingFeedbackId(null);
+                                                                        setEditingFeedbackText("");
+                                                                    } catch (err: any) {
+                                                                        alert(err?.message || "수정에 실패했습니다.");
+                                                                    } finally {
+                                                                        setIsUpdatingFeedback(false);
+                                                                    }
+                                                                }}
+                                                                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-navy text-white hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                                                            >
+                                                                {isUpdatingFeedback ? "저장 중..." : "저장"}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    fc.content && (
+                                                        <p className="text-sm text-zinc-700 dark:text-zinc-200 whitespace-pre-wrap break-words leading-relaxed">
+                                                            {fc.content}
+                                                        </p>
+                                                    )
                                                 )}
                                                 {fc.media && fc.media.length > 0 && (
                                                     <div className="flex flex-wrap gap-2 pt-1">

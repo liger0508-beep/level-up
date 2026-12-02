@@ -53,7 +53,7 @@ export default function EditCourseManagementPage() {
                     .eq("id", user.id)
                     .maybeSingle();
 
-                if (dbUser && dbUser.role !== 'coach' && dbUser.role !== 'admin') {
+                if (dbUser && !['coach', 'admin', 'headquarter', 'super_admin', 'superadmin'].includes(dbUser.role)) {
                     alert("작성 권한이 없습니다.");
                     router.push("/course-management");
                 }
