@@ -16,6 +16,7 @@ import {
     BarChart3,
     ArrowRight,
     Flag,
+    Sparkles,
 } from "lucide-react";
 import { cn, formatLocalDate } from "@/lib/utils";
 import { DatePickerInput } from "@/components/ui/DatePickerInput";
@@ -502,23 +503,6 @@ export default function CreatePlanPage() {
                         </section>
                     )}
 
-                    {/* ── 3. 최근 레슨 기록 (Recent Lesson History Box) ── */}
-                    {selectedPlayer && (
-                        <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm">
-                            <div className="flex items-center justify-between mb-2">
-                                <SectionTitle>
-                                    <FileText size={18} className="text-brand-navy dark:text-brand-navy-light" /> 최근 레슨 기록
-                                </SectionTitle>
-                            </div>
-                            <LinkedLessonCard
-                                part={recentLessons[0]?.category || "shot"}
-                                lesson={recentLessons[0] || null}
-                                onMoreClick={() => setIsLessonHistoryModalOpen(true)}
-                                readOnly={false}
-                            />
-                        </section>
-                    )}
-
                     {/* ── 4. 최근 라운드 기록 (Recent Round Summary) ── */}
                     {selectedPlayer && (
                         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 rounded-2xl shadow-sm">
@@ -664,6 +648,19 @@ export default function CreatePlanPage() {
                             />
                         </section>
                     )}
+
+                    {/* ── 신규 훈련계획 작성 시작 구분선 ── */}
+                    <div className="relative py-4">
+                        <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                            <div className="w-full border-t-2 border-dashed border-brand-navy/25 dark:border-brand-navy-light/25" />
+                        </div>
+                        <div className="relative flex justify-center">
+                            <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-brand-navy text-white text-xs font-bold shadow-sm">
+                                <Sparkles size={13} />
+                                신규 훈련계획 작성 시작
+                            </span>
+                        </div>
+                    </div>
 
                     {/* ── 5. 제목 & 내용 ── */}
                     <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 rounded-2xl shadow-sm space-y-4">
