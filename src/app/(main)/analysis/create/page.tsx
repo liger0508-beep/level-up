@@ -29,6 +29,7 @@ import { VoiceInputButton } from "@/components/ui/VoiceInputButton";
 import { ScheduleEventDialog } from "@/components/schedule/ScheduleEventDialog";
 import { saveEvent } from "@/lib/schedule-sync";
 import { fetchLessonFeedbacks, LessonFeedbackComment } from "@/lib/lesson-feedback-sync";
+import { InitialConsultationModal } from "@/components/consultation/InitialConsultationModal";
 
 const ALL_SLOTS = [
     "07:00", "07:30", "08:00", "08:30", "09:00", "09:30",
@@ -43,6 +44,57 @@ function slotLabel(slot: string) {
     const h = parseInt(slot.split(":")[0]);
     const m = slot.split(":")[1];
     return `${h > 12 ? h - 12 : h}:${m}`;
+}
+
+function SectionPartToggle({
+    value,
+    onChange,
+    filledParts,
+}: {
+    value: string;
+    onChange: (part: string) => void;
+    filledParts?: Record<string, boolean>;
+}) {
+    const items = [
+        { key: "shot", label: "샷" },
+        { key: "approach", label: "어프로치" },
+        { key: "putt", label: "퍼팅" },
+    ];
+    return (
+        <div
+            role="group"
+            aria-label="파트 선택"
+            className="inline-flex items-center rounded-xl bg-zinc-100 dark:bg-zinc-800 p-0.5 border border-zinc-200/80 dark:border-zinc-700/80 shrink-0"
+        >
+            {items.map((item) => {
+                const active = value === item.key;
+                const hasContent = Boolean(filledParts?.[item.key]);
+                return (
+                    <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => onChange(item.key)}
+                        className={cn(
+                            "inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold transition-all whitespace-nowrap cursor-pointer",
+                            active
+                                ? "bg-brand-navy text-white shadow-sm"
+                                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+                        )}
+                    >
+                        <span>{item.label}</span>
+                        {hasContent && (
+                            <span
+                                className={cn(
+                                    "w-1.5 h-1.5 rounded-full shrink-0",
+                                    active ? "bg-emerald-300" : "bg-brand-navy dark:bg-emerald-400"
+                                )}
+                            />
+                        )}
+                    </button>
+                );
+            })}
+        </div>
+    );
 }
 
 function extractGoalFromContent(content: string): string {
@@ -242,7 +294,8 @@ function CreateAnalysisContent() {
             try {
                 const data = JSON.parse(draft);
                 if (data.selectedPlayers) setSelectedPlayers(data.selectedPlayers);
-                if (data.selectedPart) setSelectedPart(data.selectedPart as LessonType);
+                const restoredPart = (data.selectedPart as LessonType) || "shot";
+                if (data.selectedPart) setSelectedPart(restoredPart);
                 if (data.isTimeModified === true) {
                     if (data.lessonDate) setLessonDate(data.lessonDate);
                     if (data.startSlot) setStartSlot(data.startSlot);
@@ -250,11 +303,24 @@ function CreateAnalysisContent() {
                     if (data.period) setPeriod(data.period);
                     setIsTimeModified(true);
                 }
-                if (data.lessonContent) setLessonContent(data.lessonContent);
-                if (data.coachContent) setCoachContent(data.coachContent);
-                if (data.trainerContent) setTrainerContent(data.trainerContent);
                 if (data.goalContent) setGoalContent(data.goalContent);
-                if (data.memoContent) setMemoContent(data.memoContent);
+                if (data.partDrafts && typeof data.partDrafts === "object") {
+                    setPartDrafts((prev) => ({
+                        shot: { ...prev.shot, ...(data.partDrafts.shot || {}) },
+                        approach: { ...prev.approach, ...(data.partDrafts.approach || {}) },
+                        putt: { ...prev.putt, ...(data.partDrafts.putt || {}) },
+                    }));
+                } else if (data.lessonContent || data.coachContent || data.trainerContent || data.memoContent) {
+                    setPartDrafts((prev) => ({
+                        ...prev,
+                        [restoredPart]: {
+                            lessonContent: data.lessonContent || "",
+                            coachContent: data.coachContent || "",
+                            trainerContent: data.trainerContent || "",
+                            memoContent: data.memoContent || "",
+                        },
+                    }));
+                }
             } catch (e) {
                 console.error("Failed to load lesson draft:", e);
             }
@@ -379,10 +445,51 @@ function CreateAnalysisContent() {
 
     const [selectedPart, setSelectedPart] = useState<string>("shot");
     const [goalContent, setGoalContent] = useState("");
-    const [lessonContent, setLessonContent] = useState("");
-    const [coachContent, setCoachContent] = useState("");
-    const [trainerContent, setTrainerContent] = useState("");
-    const [memoContent, setMemoContent] = useState("");
+    const [partDrafts, setPartDrafts] = useState<
+        Record<string, { lessonContent: string; coachContent: string; trainerContent: string; memoContent: string }>
+    >({
+        shot: { lessonContent: "", coachContent: "", trainerContent: "", memoContent: "" },
+        approach: { lessonContent: "", coachContent: "", trainerContent: "", memoContent: "" },
+        putt: { lessonContent: "", coachContent: "", trainerContent: "", memoContent: "" },
+    });
+
+    const currentPartDraft = partDrafts[selectedPart] || {
+        lessonContent: "",
+        coachContent: "",
+        trainerContent: "",
+        memoContent: "",
+    };
+    const lessonContent = currentPartDraft.lessonContent;
+    const coachContent = currentPartDraft.coachContent;
+    const trainerContent = currentPartDraft.trainerContent;
+    const memoContent = currentPartDraft.memoContent;
+
+    const updatePartField = (
+        field: "lessonContent" | "coachContent" | "trainerContent" | "memoContent",
+        value: string | ((prev: string) => string)
+    ) => {
+        setPartDrafts((prev) => {
+            const current = prev[selectedPart] || {
+                lessonContent: "",
+                coachContent: "",
+                trainerContent: "",
+                memoContent: "",
+            };
+            const nextVal = typeof value === "function" ? value(current[field]) : value;
+            return {
+                ...prev,
+                [selectedPart]: {
+                    ...current,
+                    [field]: nextVal,
+                },
+            };
+        });
+    };
+
+    const setLessonContent = (v: string | ((prev: string) => string)) => updatePartField("lessonContent", v);
+    const setCoachContent = (v: string | ((prev: string) => string)) => updatePartField("coachContent", v);
+    const setTrainerContent = (v: string | ((prev: string) => string)) => updatePartField("trainerContent", v);
+    const setMemoContent = (v: string | ((prev: string) => string)) => updatePartField("memoContent", v);
 
     const [goalAiLoadingMode, setGoalAiLoadingMode] = useState<"summarize" | "expand" | null>(null);
     const [aiLoadingMode, setAiLoadingMode] = useState<"summarize" | "expand" | null>(null);
@@ -518,6 +625,7 @@ function CreateAnalysisContent() {
     const [isReferenceModalOpen, setIsReferenceModalOpen] = useState(false);
     const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
     const [bookedScheduleInfo, setBookedScheduleInfo] = useState<string | null>(null);
+    const [isInitialConsultModalOpen, setIsInitialConsultModalOpen] = useState(false);
 
     const [analysisHistorySelectedPart, setAnalysisHistorySelectedPart] = useState<string>("all");
     const [analysisHistorySearchQuery, setAnalysisHistorySearchQuery] = useState("");
@@ -638,13 +746,10 @@ function CreateAnalysisContent() {
             period,
             isTimeModified,
             goalContent,
-            lessonContent,
-            coachContent,
-            trainerContent,
-            memoContent
+            partDrafts,
         };
         sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-    }, [selectedPlayers, selectedPart, lessonDate, startSlot, endSlot, period, isTimeModified, goalContent, lessonContent, coachContent, trainerContent, memoContent, isAborting]);
+    }, [selectedPlayers, selectedPart, lessonDate, startSlot, endSlot, period, isTimeModified, goalContent, partDrafts, isAborting]);
 
     useEffect(() => {
         fetchLessonTemplates().then(data => setDbTemplates([...data].reverse()));
@@ -847,18 +952,45 @@ function CreateAnalysisContent() {
         setAfterAttachedFiles(prev => prev.filter((_, i) => i !== index));
     };
 
-    const [materialFiles, setMaterialFiles] = useState<File[]>([]);
+    const [partMaterialFiles, setPartMaterialFiles] = useState<Record<string, File[]>>({
+        shot: [],
+        approach: [],
+        putt: [],
+    });
+    const materialFiles = partMaterialFiles[selectedPart] || [];
     const materialFileInputRef = useRef<HTMLInputElement>(null);
+
+    const filledParts = useMemo(() => {
+        const filled: Record<string, boolean> = {};
+        for (const key of ["shot", "approach", "putt"]) {
+            const d = partDrafts[key];
+            const files = partMaterialFiles[key] || [];
+            filled[key] = Boolean(
+                d?.lessonContent.trim() ||
+                d?.coachContent.trim() ||
+                d?.trainerContent.trim() ||
+                d?.memoContent.trim() ||
+                files.length > 0
+            );
+        }
+        return filled;
+    }, [partDrafts, partMaterialFiles]);
 
     const handleMaterialFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files) {
             const newFiles = Array.from(e.target.files);
-            setMaterialFiles(prev => [...prev, ...newFiles]);
+            setPartMaterialFiles((prev) => ({
+                ...prev,
+                [selectedPart]: [...(prev[selectedPart] || []), ...newFiles],
+            }));
         }
     };
 
     const removeMaterialFile = (index: number) => {
-        setMaterialFiles(prev => prev.filter((_, i) => i !== index));
+        setPartMaterialFiles((prev) => ({
+            ...prev,
+            [selectedPart]: (prev[selectedPart] || []).filter((_, i) => i !== index),
+        }));
     };
 
 
@@ -879,19 +1011,9 @@ function CreateAnalysisContent() {
         try {
             setIsUploading(true);
 
-            // 1. Upload files to Supabase Storage
+            // Upload shared before/after files
             const uploadedUrls = attachedFiles.length > 0 ? await uploadFiles(attachedFiles, 'records') : [];
-
-            // 2. Combine with swing error IDs (templates)
-            // Upload after files
             const afterUploadedUrls = afterAttachedFiles.length > 0 ? await uploadFiles(afterAttachedFiles, 'records') : [];
-            const materialUploadedUrls = materialFiles.length > 0 ? await uploadFiles(materialFiles, 'records') : [];
-
-            const allMedia = [
-                ...uploadedUrls,
-                ...afterUploadedUrls.map(url => `after:${url}`),
-                ...materialUploadedUrls.map(url => `material:${url}`)
-            ];
 
             const { kstDate, kstTime } = await fetchServerKstNow();
 
@@ -899,50 +1021,79 @@ function CreateAnalysisContent() {
             const finalStartTime = isTimeModified ? (startSlot || kstTime) : kstTime;
             const finalEndTime = isTimeModified ? (endSlot || kstTime) : kstTime;
 
-            let finalContent = "";
-            if (goalContent.trim()) {
-                finalContent += `[목표 설정]\n${goalContent.trim()}\n\n[분석 내용 - 선수]\n`;
-            }
-            finalContent += lessonContent.trim();
-            if (coachContent.trim()) {
-                finalContent += `\n\n[분석 내용 - 코치]\n${coachContent.trim()}`;
-            }
-            if (trainerContent.trim()) {
-                finalContent += `\n\n[분석 내용 - 트레이너]\n${trainerContent.trim()}`;
-            }
-            if (memoContent.trim()) {
-                finalContent += `\n\n[메모]\n${memoContent.trim()}`;
+            const partOrder = ["shot", "approach", "putt"];
+            const activeParts = partOrder.filter((part) => {
+                const d = partDrafts[part];
+                const files = partMaterialFiles[part] || [];
+                return Boolean(
+                    d?.lessonContent.trim() ||
+                    d?.coachContent.trim() ||
+                    d?.trainerContent.trim() ||
+                    d?.memoContent.trim() ||
+                    files.length > 0
+                );
+            });
+            if (activeParts.length === 0) {
+                activeParts.push(selectedPart);
             }
 
-            for (const player of selectedPlayers) {
-                // Prepend training type to title
-                const derivedTitle = player;
+            for (const part of activeParts) {
+                const filesForPart = partMaterialFiles[part] || [];
+                const materialUploadedUrls = filesForPart.length > 0 ? await uploadFiles(filesForPart, 'records') : [];
 
-                await saveLessonRecord({
-                    playerName: player,
-                    coachName: currentCoachName,
-                    category: selectedPart as LessonType,
-                    title: derivedTitle,
-                    content: finalContent,
-                    media_urls: allMedia,
-                    date: finalDate,
-                    startTime: finalStartTime,
-                    endTime: finalEndTime,
-                    type: "analysis"
-                });
+                const partMedia = [
+                    ...uploadedUrls,
+                    ...afterUploadedUrls.map(url => `after:${url}`),
+                    ...materialUploadedUrls.map(url => `material:${url}`)
+                ];
+
+                const d = partDrafts[part] || { lessonContent: "", coachContent: "", trainerContent: "", memoContent: "" };
+                let finalContent = "";
+                if (goalContent.trim()) {
+                    finalContent += `[목표 설정]\n${goalContent.trim()}\n\n[분석 내용 - 선수]\n`;
+                }
+                finalContent += d.lessonContent.trim();
+                if (d.coachContent.trim()) {
+                    finalContent += `\n\n[분석 내용 - 코치]\n${d.coachContent.trim()}`;
+                }
+                if (d.trainerContent.trim()) {
+                    finalContent += `\n\n[분석 내용 - 트레이너]\n${d.trainerContent.trim()}`;
+                }
+                if (d.memoContent.trim()) {
+                    finalContent += `\n\n[메모]\n${d.memoContent.trim()}`;
+                }
+                finalContent = finalContent.trim();
+
+                for (const player of selectedPlayers) {
+                    const derivedTitle = player;
+
+                    await saveLessonRecord({
+                        playerName: player,
+                        coachName: currentCoachName,
+                        category: part as LessonType,
+                        title: derivedTitle,
+                        content: finalContent,
+                        media_urls: partMedia,
+                        date: finalDate,
+                        startTime: finalStartTime,
+                        endTime: finalEndTime,
+                        type: "analysis"
+                    });
+                }
             }
 
             // Clear Draft on success
             sessionStorage.removeItem(DRAFT_KEY);
 
-
-
-
             if (redirectToTraining) {
                 const lastPlayer = selectedPlayers[selectedPlayers.length - 1];
                 router.push(`/training/create?player=${lastPlayer}&type=${selectedPart}&date=${lessonDate}&start=${startSlot}`);
             } else {
-                alert(`${selectedPlayers.length}명의 분석이 등록되었습니다.`);
+                alert(
+                    activeParts.length > 1
+                        ? `${selectedPlayers.length}명의 분석(${activeParts.length}개 파트)이 등록되었습니다.`
+                        : `${selectedPlayers.length}명의 분석이 등록되었습니다.`
+                );
                 router.push("/analysis");
             }
         } catch (err: any) {
@@ -1200,9 +1351,6 @@ function CreateAnalysisContent() {
                                         <SectionTitle>
                                             <MessageSquare size={18} className="text-zinc-500" /> 메모
                                         </SectionTitle>
-                                        <span className="text-xs px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50 font-medium">
-                                            작성자 전용 (비공개)
-                                        </span>
                                     </div>
                                     <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 rounded-2xl flex flex-col relative transition-all hover:border-brand-navy/30">
                                         <div className="flex items-center justify-between mb-2">
@@ -1338,74 +1486,26 @@ function CreateAnalysisContent() {
                         </div>
                     </div>
 
-                    {/* ── 분석자료 ── */}
-                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-sm space-y-6">
-                        <SectionTitle className="mb-6">
-                            <FileText size={20} className="text-zinc-500" /> 분석자료
-                        </SectionTitle>
-
-                        <div className="space-y-2">
-                            <div className="flex flex-col gap-3">
-                                {materialFiles.length > 0 && (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
-                                        {materialFiles.map((file, idx) => {
-                                            const url = URL.createObjectURL(file);
-                                            const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-                                            const isVideo = file.type.startsWith('video/');
-                                            const isImage = file.type.startsWith('image/');
-
-                                            return (
-                                                <div key={`material-${idx}`} className="relative group rounded-xl overflow-hidden border-2 border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 w-full aspect-video flex items-center justify-center">
-                                                    {isVideo ? (
-                                                        <CustomVideoPlayer src={url} className="w-full h-full bg-black" hideCustomControls />
-                                                    ) : isImage ? (
-                                                        <img src={url} alt="분석자료" className="w-full h-full object-contain bg-black" />
-                                                    ) : (
-                                                        <div className="flex flex-col items-center justify-center text-zinc-500 p-4">
-                                                            <FileText size={48} className="mb-2 opacity-50 text-brand-navy" />
-                                                            <span className="text-sm font-medium text-center truncate w-full px-4">{file.name}</span>
-                                                            <span className="text-[11px] opacity-70">{isPdf ? 'PDF 문서' : '문서 파일'}</span>
-                                                        </div>
-                                                    )}
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => removeMaterialFile(idx)}
-                                                        className="absolute top-2 right-2 p-2 bg-black/60 hover:bg-red-500 text-white rounded-lg transition-colors opacity-100 z-20"
-                                                    >
-                                                        <X size={16} />
-                                                    </button>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                                <div className="flex items-center gap-4">
-                                    <button
-                                        type="button"
-                                        onClick={() => materialFileInputRef.current?.click()}
-                                        className="flex items-center gap-2 px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
-                                    >
-                                        <Upload size={16} className="text-zinc-500" /> 파일 추가
-                                    </button>
-                                    <input
-                                        type="file"
-                                        ref={materialFileInputRef}
-                                        multiple
-                                        className="hidden"
-                                        onChange={handleMaterialFileChange}
-                                        accept="*/*"
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                    </section>
-
                     {/* ── 목표 설정 ── */}
-                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-sm space-y-4">
-                        <div className="flex items-center justify-between">
-                            <SectionTitle>
-                                <Flag size={20} className="text-amber-500" /> 목표 설정
+                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-6 rounded-2xl shadow-sm space-y-4">
+                        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                            <SectionTitle className="text-[15px] sm:text-lg whitespace-nowrap">
+                                <Flag size={18} className="text-amber-500 shrink-0" /> 목표 설정
                             </SectionTitle>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (selectedPlayers.length === 0) {
+                                        alert("먼저 선수를 선택해 주세요.");
+                                        return;
+                                    }
+                                    setIsInitialConsultModalOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-700 text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-200 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                                <MessageSquare size={14} className="text-brand-navy dark:text-brand-navy-light shrink-0" />
+                                상담 작성
+                            </button>
                         </div>
                         <div className="flex flex-col gap-3">
                             <textarea
@@ -1469,12 +1569,78 @@ function CreateAnalysisContent() {
                         </div>
                     </section>
 
-                    {/* ── 분석 내용 - 선수 ── */}
-                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-sm space-y-4">
-                        <div className="flex items-center justify-between">
-                            <SectionTitle>
-                                <FileText size={20} className="text-emerald-500" /> 분석 내용 - 선수
+                    {/* ── 분석자료 ── */}
+                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-6 rounded-2xl shadow-sm space-y-6">
+                        <div className="flex items-center justify-between gap-1.5 sm:gap-2 mb-6">
+                            <SectionTitle className="text-[15px] sm:text-lg whitespace-nowrap">
+                                <FileText size={18} className="text-zinc-500 shrink-0" /> 분석자료
                             </SectionTitle>
+                            <SectionPartToggle value={selectedPart} onChange={setSelectedPart} filledParts={filledParts} />
+                        </div>
+
+                        <div className="space-y-2">
+                            <div className="flex flex-col gap-3">
+                                {materialFiles.length > 0 && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full">
+                                        {materialFiles.map((file, idx) => {
+                                            const url = URL.createObjectURL(file);
+                                            const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+                                            const isVideo = file.type.startsWith('video/');
+                                            const isImage = file.type.startsWith('image/');
+
+                                            return (
+                                                <div key={`material-${idx}`} className="relative group rounded-xl overflow-hidden border-2 border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 w-full aspect-video flex items-center justify-center">
+                                                    {isVideo ? (
+                                                        <CustomVideoPlayer src={url} className="w-full h-full bg-black" hideCustomControls />
+                                                    ) : isImage ? (
+                                                        <img src={url} alt="분석자료" className="w-full h-full object-contain bg-black" />
+                                                    ) : (
+                                                        <div className="flex flex-col items-center justify-center text-zinc-500 p-4">
+                                                            <FileText size={48} className="mb-2 opacity-50 text-brand-navy" />
+                                                            <span className="text-sm font-medium text-center truncate w-full px-4">{file.name}</span>
+                                                            <span className="text-[11px] opacity-70">{isPdf ? 'PDF 문서' : '문서 파일'}</span>
+                                                        </div>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => removeMaterialFile(idx)}
+                                                        className="absolute top-2 right-2 p-2 bg-black/60 hover:bg-red-500 text-white rounded-lg transition-colors opacity-100 z-20"
+                                                    >
+                                                        <X size={16} />
+                                                    </button>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                                <div className="flex items-center gap-4">
+                                    <button
+                                        type="button"
+                                        onClick={() => materialFileInputRef.current?.click()}
+                                        className="flex items-center gap-2 px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+                                    >
+                                        <Upload size={16} className="text-zinc-500" /> 파일 추가
+                                    </button>
+                                    <input
+                                        type="file"
+                                        ref={materialFileInputRef}
+                                        multiple
+                                        className="hidden"
+                                        onChange={handleMaterialFileChange}
+                                        accept="*/*"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* ── 분석 내용 - 선수 ── */}
+                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-6 rounded-2xl shadow-sm space-y-4">
+                        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                            <SectionTitle className="text-[15px] sm:text-lg whitespace-nowrap">
+                                <FileText size={18} className="text-emerald-500 shrink-0" /> 분석 내용 - 선수
+                            </SectionTitle>
+                            <SectionPartToggle value={selectedPart} onChange={setSelectedPart} filledParts={filledParts} />
                         </div>
                         <div className="flex flex-col gap-3">
                             <textarea
@@ -1539,11 +1705,12 @@ function CreateAnalysisContent() {
                     </section>
 
                     {/* ── 분석 내용 - 코치 ── */}
-                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-sm space-y-4">
-                        <div className="flex items-center justify-between">
-                            <SectionTitle>
-                                <FileText size={20} className="text-blue-500" /> 분석 내용 - 코치
+                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-6 rounded-2xl shadow-sm space-y-4">
+                        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                            <SectionTitle className="text-[15px] sm:text-lg whitespace-nowrap">
+                                <FileText size={18} className="text-blue-500 shrink-0" /> 분석 내용 - 코치
                             </SectionTitle>
+                            <SectionPartToggle value={selectedPart} onChange={setSelectedPart} filledParts={filledParts} />
                         </div>
                         <div className="flex flex-col gap-3">
                             <textarea
@@ -1608,11 +1775,12 @@ function CreateAnalysisContent() {
                     </section>
 
                     {/* ── 분석 내용 - 트레이너 ── */}
-                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-sm space-y-4">
-                        <div className="flex items-center justify-between">
-                            <SectionTitle>
-                                <FileText size={20} className="text-emerald-500" /> 분석 내용 - 트레이너
+                    <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-6 rounded-2xl shadow-sm space-y-4">
+                        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                            <SectionTitle className="text-[15px] sm:text-lg whitespace-nowrap">
+                                <FileText size={18} className="text-emerald-500 shrink-0" /> 분석 내용 - 트레이너
                             </SectionTitle>
+                            <SectionPartToggle value={selectedPart} onChange={setSelectedPart} filledParts={filledParts} />
                         </div>
                         <div className="flex flex-col gap-3">
                             <textarea
@@ -1677,14 +1845,12 @@ function CreateAnalysisContent() {
                     </section>
                     {/* ── 메모 (작성자 본인만 열람 가능) ── */}
                     {currentUserRole !== "athlete" && currentUserRole !== "parent" && (
-                        <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-sm space-y-4">
-                            <div className="flex items-center justify-between">
-                                <SectionTitle>
-                                    <MessageSquare size={20} className="text-zinc-500" /> 메모
+                        <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-4 sm:p-6 rounded-2xl shadow-sm space-y-4">
+                            <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                                <SectionTitle className="text-[15px] sm:text-lg whitespace-nowrap">
+                                    <MessageSquare size={18} className="text-zinc-500 shrink-0" /> 메모
                                 </SectionTitle>
-                                <span className="text-xs px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/50 font-medium">
-                                    작성자 전용 (비공개)
-                                </span>
+                                <SectionPartToggle value={selectedPart} onChange={setSelectedPart} filledParts={filledParts} />
                             </div>
                             <div className="flex flex-col gap-3">
                                 <textarea
@@ -1918,6 +2084,13 @@ function CreateAnalysisContent() {
                 currentCoachName={currentCoachName}
                 currentRole="coach"
                 currentUserName={currentCoachName}
+            />
+
+            <InitialConsultationModal
+                isOpen={isInitialConsultModalOpen}
+                onClose={() => setIsInitialConsultModalOpen(false)}
+                athleteName={selectedPlayers[selectedPlayers.length - 1] || ""}
+                coachName={currentCoachName}
             />
         </div>
     );

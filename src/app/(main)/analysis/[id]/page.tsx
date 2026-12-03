@@ -232,6 +232,42 @@ export default function AnalysisDetailPage() {
                     beforeContent = beforeContent.substring(0, afterSplitIndex).trim();
                 }
 
+                let latestGoalContent = goalContent;
+                if (data.user_id) {
+                    const { data: recentGoalRows } = await supabase
+                        .from("records")
+                        .select("content, created_at")
+                        .eq("user_id", data.user_id)
+                        .eq("type", "analysis")
+                        .ilike("content", "%[목표 설정]%")
+                        .order("created_at", { ascending: false })
+                        .limit(10);
+                    const stopMarkers = [
+                        "[분석 내용 - 선수]",
+                        "[분석 내용 - 코치]",
+                        "[분석 내용 - 트레이너]",
+                        "[트레이너 내용]",
+                        "[교정 후]",
+                        "[메모]",
+                    ];
+                    for (const row of recentGoalRows || []) {
+                        const raw = row.content || "";
+                        const gIdx = raw.indexOf("[목표 설정]");
+                        if (gIdx === -1) continue;
+                        const after = raw.substring(gIdx + "[목표 설정]".length);
+                        let cut = after.length;
+                        for (const m of stopMarkers) {
+                            const idx = after.indexOf(m);
+                            if (idx !== -1 && idx < cut) cut = idx;
+                        }
+                        const extracted = after.substring(0, cut).trim();
+                        if (extracted) {
+                            latestGoalContent = extracted;
+                            break;
+                        }
+                    }
+                }
+
                 setLesson({
                     id: data.id,
                     athlete_id: data.user_id,
@@ -243,7 +279,7 @@ export default function AnalysisDetailPage() {
                     date: ((data.created_at) ? new Date(data.created_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }) : ""),
                     time: ((data.created_at) ? new Date(data.created_at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' }) : "09:00"),
                     title: data.title || "제목 없음",
-                    goalContent: goalContent,
+                    goalContent: latestGoalContent,
                     content: beforeContent,
                     coachContent: coachContent,
                     trainerContent: trainerContent,
@@ -712,9 +748,6 @@ export default function AnalysisDetailPage() {
                             <SectionTitle>
                                 <FileText size={20} className="text-blue-500" /> 분석 내용 - 코치
                             </SectionTitle>
-                            <span className="text-xs px-2.5 py-1 rounded-full bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800/50 font-medium">
-                                코치·관리자 공유 (비공개)
-                            </span>
                         </div>
                         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-sm">
                             <BodyText className="whitespace-pre-line">
@@ -731,9 +764,6 @@ export default function AnalysisDetailPage() {
                             <SectionTitle>
                                 <FileText size={20} className="text-emerald-500" /> 분석 내용 - 트레이너
                             </SectionTitle>
-                            <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 font-medium">
-                                코치·관리자 공유 (비공개)
-                            </span>
                         </div>
                         <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-sm">
                             <BodyText className="whitespace-pre-line">
