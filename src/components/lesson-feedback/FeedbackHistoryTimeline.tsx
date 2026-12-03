@@ -29,7 +29,7 @@ export interface HistoryAnalysisSummary {
   trainerContent: string;
 }
 
-const PART_META: Record<string, { label: string; badgeClass: string }> = {
+export const PART_META: Record<string, { label: string; badgeClass: string }> = {
   shot: {
     label: "샷",
     badgeClass:
@@ -47,7 +47,7 @@ const PART_META: Record<string, { label: string; badgeClass: string }> = {
   },
 };
 
-function formatInstructionPreview(raw: string, stripCoachGreeting = false): string {
+export function formatInstructionPreview(raw: string, stripCoachGreeting = false): string {
   const trimmed = raw.trim();
   const bracketIdx = trimmed.indexOf("[");
   let cut = bracketIdx > 0 ? trimmed.slice(0, bracketIdx) : trimmed;

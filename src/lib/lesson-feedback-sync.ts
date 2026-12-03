@@ -24,6 +24,8 @@ export interface LessonFeedbackComment {
   athlete_branch?: string;
   analysis_date?: string | null;
   analysis_title?: string | null;
+  analysis_category?: string | null;
+  analysis_coach_content?: string | null;
 }
 
 export interface LessonInspectionOverviewRow {

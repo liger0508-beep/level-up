@@ -362,7 +362,7 @@ export async function updateLessonRecord(id: string, record: Partial<{
         if (record.correction_media !== undefined) updateData.correction_media = record.correction_media;
         if (record.date) {
             const timePart = record.time || "12:00";
-            updateData.created_at = new Date(`${record.date}T${timePart}:00`).toISOString();
+            updateData.created_at = new Date(`${record.date}T${timePart}:00+09:00`).toISOString();
         }
 
         if (record.playerName) {

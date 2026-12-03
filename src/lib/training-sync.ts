@@ -201,7 +201,7 @@ export async function saveTrainingRecord(record: {
                 training_end: record.training_end,
                 template_settings: record.template_settings || [],
                 total_count: record.total_count || 0,
-                created_at: record.date ? new Date(`${record.date}T${record.startTime || '12:00'}:00`).toISOString() : new Date().toISOString()
+                created_at: record.date ? new Date(`${record.date}T${record.startTime || '12:00'}:00+09:00`).toISOString() : new Date().toISOString()
             })
             .select()
             .single();
@@ -252,7 +252,7 @@ export async function updateTrainingRecord(id: string, record: {
                 training_end: record.training_end,
                 template_settings: record.template_settings || [],
                 total_count: record.total_count || 0,
-                created_at: record.date ? new Date(`${record.date}T${record.startTime || '12:00'}:00`).toISOString() : undefined
+                created_at: record.date ? new Date(`${record.date}T${record.startTime || '12:00'}:00+09:00`).toISOString() : undefined
             })
             .eq("id", id)
             .select()

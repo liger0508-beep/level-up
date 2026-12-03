@@ -80,7 +80,7 @@ async function enrichComments(supabaseAdmin: ReturnType<typeof getSupabaseAdmin>
     analysisIds.length > 0
       ? supabaseAdmin
           .from("records")
-          .select("id, title, created_at")
+          .select("id, title, category, content, created_at")
           .in("id", analysisIds)
       : Promise.resolve({ data: [] as any[] }),
   ]);
@@ -88,9 +88,33 @@ async function enrichComments(supabaseAdmin: ReturnType<typeof getSupabaseAdmin>
   const userMap = new Map<string, { name: string; branch?: string }>();
   (usersData || []).forEach((u: any) => userMap.set(u.id, { name: u.name, branch: u.branch }));
 
-  const recordMap = new Map<string, { title?: string; created_at?: string }>();
+  const extractCoachContent = (raw?: string | null): string | null => {
+    if (!raw) return null;
+    let text = raw;
+    const memoIdx = text.indexOf("[메모]");
+    if (memoIdx !== -1) text = text.substring(0, memoIdx);
+    const coachIdx = text.indexOf("[분석 내용 - 코치]");
+    if (coachIdx === -1) return null;
+    let afterCoach = text.substring(coachIdx + "[분석 내용 - 코치]".length);
+    for (const marker of ["[분석 내용 - 트레이너]", "[트레이너 내용]", "[교정 후]"]) {
+      const idx = afterCoach.indexOf(marker);
+      if (idx !== -1) afterCoach = afterCoach.substring(0, idx);
+    }
+    const trimmed = afterCoach.trim();
+    return trimmed || null;
+  };
+
+  const recordMap = new Map<
+    string,
+    { title?: string; category?: string; coach_content?: string | null; created_at?: string }
+  >();
   (recordsData || []).forEach((rec: any) =>
-    recordMap.set(rec.id, { title: rec.title, created_at: rec.created_at })
+    recordMap.set(rec.id, {
+      title: rec.title,
+      category: rec.category,
+      coach_content: extractCoachContent(rec.content),
+      created_at: rec.created_at,
+    })
   );
 
   return rows.map((r) => {
@@ -114,6 +138,8 @@ async function enrichComments(supabaseAdmin: ReturnType<typeof getSupabaseAdmin>
       athlete_branch: athlete?.branch || "",
       analysis_date: rec?.created_at || null,
       analysis_title: rec?.title || null,
+      analysis_category: rec?.category || null,
+      analysis_coach_content: rec?.coach_content || null,
     };
   });
 }

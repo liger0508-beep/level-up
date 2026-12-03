@@ -13,6 +13,9 @@ import {
   X,
   UserCheck,
   Bell,
+  FileText,
+  ChevronRight,
+  MessageSquarePlus,
 } from "lucide-react";
 import { cn, getKstDateStr } from "@/lib/utils";
 import {
@@ -25,6 +28,10 @@ import {
   LessonInspectionOverviewRow,
 } from "@/lib/lesson-feedback-sync";
 import FeedbackComposerModal from "@/components/lesson-feedback/FeedbackComposerModal";
+import {
+  PART_META,
+  formatInstructionPreview,
+} from "@/components/lesson-feedback/FeedbackHistoryTimeline";
 import { CleanDropdown } from "@/components/ui/CleanDropdown";
 
 function formatKstDateTime(raw?: string | null): string {
@@ -44,9 +51,10 @@ function formatKstShortDate(raw?: string | null): string {
   const d = new Date(raw);
   if (Number.isNaN(d.getTime())) return String(raw).slice(0, 10);
   const kst = new Date(d.toLocaleString("en-US", { timeZone: "Asia/Seoul" }));
+  const yy = String(kst.getFullYear()).slice(-2);
   const mm = String(kst.getMonth() + 1).padStart(2, "0");
   const dd = String(kst.getDate()).padStart(2, "0");
-  return `${mm}.${dd}`;
+  return `${yy}.${mm}.${dd}`;
 }
 
 export default function LessonInspectionPage() {
@@ -162,6 +170,65 @@ export default function LessonInspectionPage() {
     });
   }, [comments, branchFilter, coachFilter, onlyUnread, onlyToday, todayKst, searchQuery]);
 
+  const groupedFeed = useMemo(() => {
+    const allByAnalysis = new Map<string, LessonFeedbackComment[]>();
+    comments.forEach((c) => {
+      if (!c.analysis_id) return;
+      const arr = allByAnalysis.get(c.analysis_id) || [];
+      arr.push(c);
+      allByAnalysis.set(c.analysis_id, arr);
+    });
+    allByAnalysis.forEach((arr, key) => {
+      arr.sort(
+        (a, b) =>
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
+      allByAnalysis.set(key, arr);
+    });
+
+    const groups: {
+      key: string;
+      analysisId: string | null;
+      athleteId: string;
+      athleteName: string;
+      athleteBranch: string;
+      analysisDate: string | null;
+      analysisCategory: string | null;
+      analysisCoachContent: string | null;
+      comments: LessonFeedbackComment[];
+      unreadIds: string[];
+    }[] = [];
+    const seenKeys = new Set<string>();
+
+    filteredComments.forEach((c) => {
+      const key = c.analysis_id ? c.analysis_id : `general:${c.id}`;
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+
+      const threadComments = c.analysis_id
+        ? allByAnalysis.get(c.analysis_id) || [c]
+        : [c];
+      const unreadIds = threadComments
+        .filter((item) => !item.is_read_by_director && item.author_role !== "director")
+        .map((item) => item.id);
+
+      groups.push({
+        key,
+        analysisId: c.analysis_id,
+        athleteId: c.athlete_id,
+        athleteName: c.athlete_name || "선수",
+        athleteBranch: c.athlete_branch || "",
+        analysisDate: c.analysis_date || null,
+        analysisCategory: c.analysis_category || null,
+        analysisCoachContent: c.analysis_coach_content || null,
+        comments: threadComments,
+        unreadIds,
+      });
+    });
+
+    return groups;
+  }, [filteredComments, comments]);
+
   async function handleMarkAllRead() {
     const unreadIds = comments
       .filter((c) => !c.is_read_by_director && c.author_role !== "director")
@@ -174,12 +241,13 @@ export default function LessonInspectionPage() {
     setUnreadCount(0);
   }
 
-  async function handleMarkOneRead(id: string) {
-    await markLessonFeedbacksRead([id]);
+  async function handleMarkGroupRead(ids: string[]) {
+    if (ids.length === 0) return;
+    await markLessonFeedbacksRead(ids);
     setComments((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, is_read_by_director: true } : c))
+      prev.map((c) => (ids.includes(c.id) ? { ...c, is_read_by_director: true } : c))
     );
-    setUnreadCount((prev) => Math.max(0, prev - 1));
+    setUnreadCount((prev) => Math.max(0, prev - ids.length));
   }
 
   if (loading) {
@@ -334,57 +402,64 @@ export default function LessonInspectionPage() {
         </div>
 
         {/* Feed */}
-        {filteredComments.length > 0 ? (
-            <div className="space-y-3">
-              {filteredComments.map((c) => {
-                const meta = FEEDBACK_ROLE_META[c.author_role] || FEEDBACK_ROLE_META.coach;
-                const isUnread = !c.is_read_by_director && c.author_role !== "director";
+        {groupedFeed.length > 0 ? (
+            <div className="space-y-4">
+              {groupedFeed.map((group) => {
+                const hasUnread = group.unreadIds.length > 0;
+                const partKey = (group.analysisCategory || "").toLowerCase();
+                const partMeta = PART_META[partKey];
                 return (
                   <div
-                    key={c.id}
+                    key={group.key}
                     className={cn(
-                      "bg-white dark:bg-zinc-900 border rounded-3xl p-4 sm:p-5 shadow-sm space-y-3 transition-all",
-                      isUnread
+                      "bg-white dark:bg-zinc-900 border rounded-3xl p-4 sm:p-5 shadow-sm space-y-3.5 transition-all",
+                      hasUnread
                         ? "border-brand-navy/40 ring-1 ring-brand-navy/10"
                         : "border-zinc-200 dark:border-zinc-800"
                     )}
                   >
-                    {/* 상단: 왼쪽(이름 + 지점 + 분석 연결) / 오른쪽(읽음 + 코멘트 작성) */}
+                    {/* 상단: 왼쪽(이름 + 지점 + 연결된 분석 날짜/파트) / 오른쪽(읽음 + 작성) */}
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2 flex-wrap min-w-0">
-                        {isUnread && (
+                        {hasUnread && (
                           <span className="w-2 h-2 rounded-full bg-brand-navy shrink-0" />
                         )}
                         <span className="text-base font-bold text-zinc-900 dark:text-zinc-50">
-                          {c.athlete_name}
+                          {group.athleteName}
                         </span>
-                        {c.athlete_branch && (
+                        {group.athleteBranch && (
                           <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-500">
-                            {c.athlete_branch}
+                            {group.athleteBranch}
                           </span>
                         )}
-                        {c.analysis_date && (
-                          c.analysis_id ? (
-                            <button
-                              type="button"
-                              onClick={() => router.push(`/analysis/${c.analysis_id}`)}
-                              className="text-xs text-sky-600 dark:text-sky-400 font-medium hover:underline cursor-pointer"
-                            >
-                              ({formatKstShortDate(c.analysis_date)} 분석 연결)
-                            </button>
-                          ) : (
-                            <span className="text-xs text-sky-600 dark:text-sky-400 font-medium">
-                              ({formatKstShortDate(c.analysis_date)} 분석 연결)
-                            </span>
-                          )
+                        {group.analysisId && group.analysisDate && (
+                          <button
+                            type="button"
+                            onClick={() => router.push(`/analysis/${group.analysisId}`)}
+                            className="inline-flex items-center gap-1.5 text-sm font-bold text-zinc-900 dark:text-zinc-50 hover:text-brand-navy cursor-pointer min-w-0"
+                          >
+                            <FileText size={14} className="text-sky-500 shrink-0" />
+                            <span>{formatKstShortDate(group.analysisDate)}</span>
+                            {group.analysisCategory && (
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-xs font-semibold border shrink-0 ${
+                                  partMeta?.badgeClass ||
+                                  "bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700"
+                                }`}
+                              >
+                                {partMeta?.label || group.analysisCategory.toUpperCase()}
+                              </span>
+                            )}
+                            <ChevronRight size={14} className="text-zinc-400 shrink-0" />
+                          </button>
                         )}
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {isUnread && (
+                        {hasUnread && (
                           <button
                             type="button"
-                            onClick={() => handleMarkOneRead(c.id)}
+                            onClick={() => handleMarkGroupRead(group.unreadIds)}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-semibold bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 cursor-pointer"
                           >
                             <CheckCheck size={13} />
@@ -395,74 +470,118 @@ export default function LessonInspectionPage() {
                           type="button"
                           onClick={() =>
                             setReplyTarget({
-                              athleteId: c.athlete_id,
-                              athleteName: c.athlete_name || "선수",
-                              analysisId: c.analysis_id,
+                              athleteId: group.athleteId,
+                              athleteName: group.athleteName,
+                              analysisId: group.analysisId,
                             })
                           }
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/30 dark:text-brand-navy-light hover:opacity-80 cursor-pointer"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-bold bg-brand-navy text-white hover:opacity-90 transition-opacity shadow-sm cursor-pointer shrink-0"
                         >
-                          <MessageSquare size={12} />
-                          피드백 작성
+                          <MessageSquarePlus size={13} />
+                          작성
                         </button>
                       </div>
                     </div>
 
-                    {c.content && (
-                      <p
-                        onClick={() => c.analysis_id && router.push(`/analysis/${c.analysis_id}`)}
+                    {/* 연결된 분석 코치 지시 요약 */}
+                    {group.analysisCoachContent && (
+                      <div
+                        onClick={() =>
+                          group.analysisId && router.push(`/analysis/${group.analysisId}`)
+                        }
                         className={cn(
-                          "text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words",
-                          c.analysis_id && "cursor-pointer hover:opacity-80 transition-opacity"
+                          "pl-2 border-l-2 border-sky-200 dark:border-sky-800/60 text-sm text-zinc-700 dark:text-zinc-300",
+                          group.analysisId && "cursor-pointer hover:opacity-80 transition-opacity"
                         )}
                       >
-                        {c.content}
-                      </p>
-                    )}
-
-                    {c.media && c.media.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {c.media.map((m, idx) => (
-                          <button
-                            key={`${m.url}-${idx}`}
-                            type="button"
-                            onClick={() => setPreviewMedia(m)}
-                            className="relative w-20 h-20 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-900 cursor-pointer"
-                          >
-                            {m.type === "video" ? (
-                              <>
-                                <video
-                                  src={m.url}
-                                  muted
-                                  playsInline
-                                  preload="metadata"
-                                  className="w-full h-full object-cover opacity-80"
-                                />
-                                <div className="absolute inset-0 flex items-center justify-center bg-black/30">
-                                  <div className="w-7 h-7 rounded-full bg-white/90 text-zinc-900 flex items-center justify-center">
-                                    <Play size={13} className="ml-0.5" />
-                                  </div>
-                                </div>
-                              </>
-                            ) : (
-                              <img
-                                src={m.url}
-                                alt={m.name || "첨부"}
-                                className="w-full h-full object-cover"
-                              />
-                            )}
-                          </button>
-                        ))}
+                        <p className="whitespace-pre-line">
+                          {formatInstructionPreview(group.analysisCoachContent, true)}
+                        </p>
                       </div>
                     )}
 
-                    {/* 오른쪽 하단: 작성자 + 일자 (시간 제외) */}
-                    <div className="flex items-center justify-end gap-1.5 pt-1 text-xs text-zinc-400">
-                      <span className="font-semibold text-zinc-600 dark:text-zinc-300">
-                        {c.author_name}
-                      </span>
-                      <span>·</span>
-                      <span>{formatKstShortDate(c.created_at)}</span>
+                    {/* 연결된 피드백 스레드 (오래된 순 → 최신이 아래) */}
+                    <div className="space-y-2.5 pt-1">
+                      {group.comments.map((c) => {
+                        const isItemUnread =
+                          !c.is_read_by_director && c.author_role !== "director";
+                        return (
+                          <div
+                            key={c.id}
+                            className={cn(
+                              "rounded-2xl bg-zinc-50 dark:bg-zinc-800/70 border p-3.5 space-y-2",
+                              isItemUnread
+                                ? "border-brand-navy/35"
+                                : "border-zinc-100 dark:border-zinc-800"
+                            )}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                {isItemUnread && (
+                                  <span className="w-1.5 h-1.5 rounded-full bg-brand-navy shrink-0" />
+                                )}
+                                <span className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
+                                  {c.author_name}
+                                </span>
+                              </div>
+                              <span className="text-xs text-zinc-400 shrink-0">
+                                {formatKstShortDate(c.created_at)}
+                              </span>
+                            </div>
+
+                            {c.content && (
+                              <p
+                                onClick={() =>
+                                  c.analysis_id && router.push(`/analysis/${c.analysis_id}`)
+                                }
+                                className={cn(
+                                  "text-sm text-zinc-700 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap break-words",
+                                  c.analysis_id &&
+                                    "cursor-pointer hover:opacity-80 transition-opacity"
+                                )}
+                              >
+                                {c.content}
+                              </p>
+                            )}
+
+                            {c.media && c.media.length > 0 && (
+                              <div className="flex flex-wrap gap-2">
+                                {c.media.map((m, idx) => (
+                                  <button
+                                    key={`${m.url}-${idx}`}
+                                    type="button"
+                                    onClick={() => setPreviewMedia(m)}
+                                    className="relative w-20 h-20 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-900 cursor-pointer"
+                                  >
+                                    {m.type === "video" ? (
+                                      <>
+                                        <video
+                                          src={m.url}
+                                          muted
+                                          playsInline
+                                          preload="metadata"
+                                          className="w-full h-full object-cover opacity-80"
+                                        />
+                                        <div className="absolute inset-0 flex items-center justify-center bg-black/30">
+                                          <div className="w-7 h-7 rounded-full bg-white/90 text-zinc-900 flex items-center justify-center">
+                                            <Play size={13} className="ml-0.5" />
+                                          </div>
+                                        </div>
+                                      </>
+                                    ) : (
+                                      <img
+                                        src={m.url}
+                                        alt={m.name || "첨부"}
+                                        className="w-full h-full object-cover"
+                                      />
+                                    )}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 );

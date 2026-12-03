@@ -128,7 +128,7 @@ export async function saveTestRecord(record: {
         let createdAt = new Date().toISOString();
         if (record.date) {
             const timePart = record.time || "12:00";
-            createdAt = new Date(`${record.date}T${timePart}:00`).toISOString();
+            createdAt = new Date(`${record.date}T${timePart}:00+09:00`).toISOString();
         }
         
         const payload = {
