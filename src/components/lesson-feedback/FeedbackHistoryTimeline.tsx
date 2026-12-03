@@ -113,6 +113,13 @@ export default function FeedbackHistoryTimeline({
       arr.push(c);
       map.set(key, arr);
     });
+    map.forEach((arr, key) => {
+      arr.sort(
+        (a, b) =>
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
+      map.set(key, arr);
+    });
     return map;
   }, [comments]);
 

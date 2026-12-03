@@ -276,7 +276,12 @@ export default function AnalysisDetailPage() {
             return;
         }
         fetchLessonFeedbacks({ analysisId: id as string })
-            .then((res) => setFeedbackComments(res.comments || []))
+            .then((res) => {
+                const sorted = [...(res.comments || [])].sort(
+                    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+                );
+                setFeedbackComments(sorted);
+            })
             .catch(() => { });
     }, [id, currentUser?.role]);
 
@@ -1142,7 +1147,7 @@ export default function AnalysisDetailPage() {
                         },
                     ]}
                     onCreated={(newComment) =>
-                        setFeedbackComments((prev) => [newComment, ...prev])
+                        setFeedbackComments((prev) => [...prev, newComment])
                     }
                 />
             )}
