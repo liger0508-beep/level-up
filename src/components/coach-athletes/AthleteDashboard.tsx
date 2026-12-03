@@ -314,6 +314,7 @@ export default function AthleteDashboard({
   const [attendanceCount, setAttendanceCount] = useState(0);
 
   const [analyses, setAnalyses] = useState<ParsedAnalysis[]>([]);
+  const [analysisPartFilter, setAnalysisPartFilter] = useState<"shot" | "approach" | "putt">("shot");
   const [showPlayerAnalysis, setShowPlayerAnalysis] = useState(false);
   const [showCoachAnalysis, setShowCoachAnalysis] = useState(false);
   const [showTrainerAnalysis, setShowTrainerAnalysis] = useState(false);
@@ -523,6 +524,10 @@ export default function AthleteDashboard({
         // 2. Analyses
         const parsedAnalyses = (analysisData || []).map(parseAnalysisRecord);
         setAnalyses(parsedAnalyses);
+        const latestCat = parsedAnalyses[0]?.category;
+        if (latestCat === "approach") setAnalysisPartFilter("approach");
+        else if (latestCat === "putt" || latestCat === "putting") setAnalysisPartFilter("putt");
+        else setAnalysisPartFilter("shot");
 
         // 3. 훈련 현황 (분석 내용 - 코치 [훈련] 1,2... & 분석 내용 - 트레이너 [요청])
         const shotAnalysis = parsedAnalyses.find((a) => a.category === "shot");
@@ -811,7 +816,15 @@ export default function AthleteDashboard({
     };
   }, [athlete.id, athlete.name, currentMonth, todayKst]);
 
-  const activeAnalysis = analyses[0] || null;
+  const activeAnalysis = useMemo(() => {
+    return (
+      analyses.find((a) =>
+        analysisPartFilter === "putt"
+          ? a.category === "putt" || a.category === "putting"
+          : a.category === analysisPartFilter
+      ) || null
+    );
+  }, [analyses, analysisPartFilter]);
   const latestGoalAnalysis = analyses.find((a) => a.goalContent.trim().length > 0) || null;
 
   // Score metrics for section 4
@@ -1089,11 +1102,54 @@ export default function AthleteDashboard({
           </section>
           {/* ②-2 분석 내용 */}
           <section className="space-y-3">
-            <div className="flex items-center gap-2 px-1">
-              <FileText size={18} className="text-emerald-500" />
-              <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
-                분석 내용{activeAnalysis ? ` (${activeAnalysis.dateLabel})` : ""}
-              </h3>
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileText size={18} className="text-emerald-500 shrink-0" />
+                <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50 whitespace-nowrap">
+                  분석 내용{activeAnalysis ? ` (${activeAnalysis.dateLabel})` : ""}
+                </h3>
+              </div>
+              <div
+                role="group"
+                aria-label="분석 파트 선택"
+                className="inline-flex items-center rounded-xl bg-zinc-100 dark:bg-zinc-800 p-0.5 border border-zinc-200/80 dark:border-zinc-700/80 shrink-0"
+              >
+                {(
+                  [
+                    { key: "shot", label: "샷" },
+                    { key: "approach", label: "어프로치" },
+                    { key: "putt", label: "퍼터" },
+                  ] as const
+                ).map((item) => {
+                  const active = analysisPartFilter === item.key;
+                  const hasPart = analyses.some((a) =>
+                    item.key === "putt"
+                      ? a.category === "putt" || a.category === "putting"
+                      : a.category === item.key
+                  );
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => setAnalysisPartFilter(item.key)}
+                      className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                        active
+                          ? "bg-brand-navy text-white shadow-sm"
+                          : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      {hasPart && (
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            active ? "bg-emerald-300" : "bg-brand-navy dark:bg-emerald-400"
+                          }`}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {activeAnalysis ? (
