@@ -326,6 +326,7 @@ export default function AnalysisDetailPage() {
     const contentCarouselRef = useRef<HTMLDivElement>(null);
     const afterCarouselRef = useRef<HTMLDivElement>(null);
     const materialCarouselRef = useRef<HTMLDivElement>(null);
+    const [materialVideoOrientations, setMaterialVideoOrientations] = useState<Record<number, "landscape" | "portrait">>({});
 
     const handleCommentFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0] ?? null;
@@ -933,12 +934,28 @@ export default function AnalysisDetailPage() {
                                 ref={materialCarouselRef}
                                 className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-2 scrollbar-hide"
                             >
-                                {lesson.materialMedia.map((item: any, idx: number) => (
-                                    <div key={`material-${idx}`} className="shrink-0 w-full aspect-[4/3] snap-center rounded-3xl overflow-hidden shadow-sm relative border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/50 py-4 sm:py-8 px-2 sm:px-4 flex items-center justify-center">
+                                {lesson.materialMedia.map((item: any, idx: number) => {
+                                    const videoOrientation = materialVideoOrientations[idx];
+                                    const containerAspect =
+                                        item.type === 'video'
+                                            ? videoOrientation === 'landscape'
+                                                ? "aspect-[4/3] sm:aspect-[16/10] py-3 sm:py-4"
+                                                : "aspect-[2/3] sm:aspect-[4/3] py-4 sm:py-8"
+                                            : "aspect-[4/3] py-4 sm:py-8";
+                                    return (
+                                    <div key={`material-${idx}`} className={cn("shrink-0 w-full snap-center rounded-3xl overflow-hidden shadow-sm relative border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/50 px-2 sm:px-4 flex items-center justify-center transition-all", containerAspect)}>
                                         {item.type === 'pdf' ? (
                                             <PDFViewer file={item.url} className="w-full h-full max-w-full" />
                                         ) : item.type === 'video' ? (
-                                            <CustomVideoPlayer src={item.url} className="w-full h-full" hideCustomControls />
+                                            <CustomVideoPlayer
+                                                src={item.url}
+                                                className="w-full h-full"
+                                                onOrientationChange={(orientation) =>
+                                                    setMaterialVideoOrientations((prev) =>
+                                                        prev[idx] === orientation ? prev : { ...prev, [idx]: orientation }
+                                                    )
+                                                }
+                                            />
                                         ) : item.type === 'image' ? (
                                             <img src={item.url} alt="분석자료" className="w-full h-full object-contain rounded-2xl" />
                                         ) : (
@@ -963,7 +980,8 @@ export default function AnalysisDetailPage() {
                                             <Upload size={14} className="rotate-180" />
                                         </a>
                                     </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                             {lesson.materialMedia.length > 1 && (
                                 <>

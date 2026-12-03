@@ -8,9 +8,10 @@ interface CustomVideoPlayerProps {
     src: string;
     className?: string;
     hideCustomControls?: boolean;
+    onOrientationChange?: (orientation: "landscape" | "portrait") => void;
 }
 
-export function CustomVideoPlayer({ src, className, hideCustomControls = false }: CustomVideoPlayerProps) {
+export function CustomVideoPlayer({ src, className, hideCustomControls = false, onOrientationChange }: CustomVideoPlayerProps) {
     const videoRef = useRef<HTMLVideoElement>(null);
     const [isPlaying, setIsPlaying] = useState(false);
     const [playbackRate, setPlaybackRate] = useState(1);
@@ -101,6 +102,9 @@ export function CustomVideoPlayer({ src, className, hideCustomControls = false }
                         preload="metadata"
                         onLoadedMetadata={(e) => {
                             const video = e.currentTarget;
+                            if (video.videoWidth && video.videoHeight && onOrientationChange) {
+                                onOrientationChange(video.videoWidth >= video.videoHeight ? "landscape" : "portrait");
+                            }
                             if (video.currentTime === 0) {
                                 try {
                                     video.currentTime = 0.001;
