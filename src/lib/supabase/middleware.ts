@@ -46,6 +46,8 @@ export async function updateSession(request: NextRequest) {
         !request.nextUrl.pathname.startsWith('/api/auth') && 
         !request.nextUrl.pathname.startsWith('/public') && 
         !request.nextUrl.pathname.startsWith('/privacy') && 
+        !request.nextUrl.pathname.startsWith('/terms') && 
+        !request.nextUrl.pathname.startsWith('/delete-account') &&
         !request.nextUrl.pathname.startsWith('/kiosk') && 
         !request.nextUrl.pathname.startsWith('/api/kiosk') && 
         !request.nextUrl.pathname.startsWith('/api/public-report') && 
