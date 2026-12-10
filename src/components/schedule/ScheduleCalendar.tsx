@@ -282,7 +282,11 @@ export function ScheduleCalendar({ events, onSelectEvent, onSelectSlot, onAddEve
                 </span>
                 <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-600 dark:text-zinc-300 mr-2 min-w-0">
                     <span className="shrink-0">
-                        {format(event.start, "HH:mm") === format(event.end, "HH:mm")
+                        {event.type === "other" &&
+                        format(event.start, "HH:mm") === "00:00" &&
+                        format(event.end, "HH:mm") === "00:00"
+                            ? "시간 미설정"
+                            : format(event.start, "HH:mm") === format(event.end, "HH:mm")
                             ? format(event.start, "HH:mm")
                             : `${format(event.start, "HH:mm")}~${format(event.end, "HH:mm")}`}
                     </span>

@@ -2,12 +2,13 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import { format } from "date-fns";
-import { X, Calendar } from "lucide-react";
+import { X, Calendar, Edit2, Trash2 } from "lucide-react";
 import { cn, getKstDateStr } from "@/lib/utils";
 import type { ScheduleEvent } from "./ScheduleCalendar";
 import { DatePickerInput } from "@/components/ui/DatePickerInput";
 import { AthleteSearch } from "@/components/ui/AthleteSearch";
 import { createClient } from "@/lib/supabase/client";
+import { updateEvent, deleteEvent } from "@/lib/schedule-sync";
 
 interface ScheduleEventDialogProps {
     isOpen: boolean;
@@ -96,11 +97,14 @@ export function ScheduleEventDialog({
     const [isLoadingSlots, setIsLoadingSlots] = useState(false);
     const [isSelectingRangeEnd, setIsSelectingRangeEnd] = useState(false);
     const [useCustomTime, setUseCustomTime] = useState(false);
+    const [isTimeUnset, setIsTimeUnset] = useState(false);
     const [athleteAnalysisCount, setAthleteAnalysisCount] = useState<number>(0);
     const [upcomingPlayerSchedules, setUpcomingPlayerSchedules] = useState<
-        { id: string; startTime: string; endTime?: string; title: string; coachName: string; playerName: string }[]
+        { id: string; startTime: string; endTime?: string; title: string; type?: string; coachName: string; playerName: string }[]
     >([]);
     const [loadingUpcoming, setLoadingUpcoming] = useState(false);
+    const [editingUpcomingId, setEditingUpcomingId] = useState<string | null>(null);
+    const [upcomingBusyId, setUpcomingBusyId] = useState<string | null>(null);
 
     const canUseCustomTime = currentRole !== "athlete" && currentRole !== "parent";
 
@@ -113,43 +117,18 @@ export function ScheduleEventDialog({
         async function fetchUpcoming() {
             setLoadingUpcoming(true);
             try {
-                const supabase = createClient();
-                const { data: userRows } = await supabase
-                    .from("users")
-                    .select("id, name")
-                    .in("name", participants);
-
-                if (cancelled || !userRows || userRows.length === 0) {
+                const res = await fetch(
+                    `/api/schedules?upcomingForAthletes=${encodeURIComponent(participants.join(","))}`,
+                    { cache: "no-store" }
+                );
+                if (!res.ok) {
                     if (!cancelled) setUpcomingPlayerSchedules([]);
                     return;
                 }
-
-                const nameById: Record<string, string> = {};
-                userRows.forEach((u: any) => {
-                    nameById[u.id] = u.name;
-                });
-
-                const todayKst = getKstDateStr();
-                const { data: schRows } = await supabase
-                    .from("schedules")
-                    .select("id, user_id, title, start_time, end_time, status, creator:users!schedules_creator_id_fkey(name)")
-                    .in("user_id", userRows.map((u: any) => u.id))
-                    .gte("start_time", `${todayKst}T00:00:00+09:00`)
-                    .order("start_time", { ascending: true })
-                    .limit(15);
-
-                if (cancelled) return;
-                const activeRows = (schRows || [])
-                    .filter((s: any) => s.status !== "cancelled")
-                    .map((s: any) => ({
-                        id: s.id,
-                        startTime: s.start_time,
-                        endTime: s.end_time,
-                        title: s.title || "예약",
-                        coachName: (s.creator as any)?.name || "-",
-                        playerName: nameById[s.user_id] || "",
-                    }));
-                setUpcomingPlayerSchedules(activeRows);
+                const json = await res.json();
+                if (!cancelled) {
+                    setUpcomingPlayerSchedules(Array.isArray(json.upcoming) ? json.upcoming : []);
+                }
             } catch (err) {
                 console.error("Failed to fetch upcoming player schedules:", err);
                 if (!cancelled) setUpcomingPlayerSchedules([]);
@@ -220,6 +199,8 @@ export function ScheduleEventDialog({
     }, [eventType, currentRole, currentUserBranch, coaches, initialCoachName]);
 
     const resetForm = () => {
+        setEditingUpcomingId(null);
+        setIsTimeUnset(false);
         setTitle("");
         setTitleManuallySet(false);
         setEventType("analysis");
@@ -325,12 +306,20 @@ export function ScheduleEventDialog({
             setDate(format(editEvent.start, "yyyy-MM-dd"));
             const s = format(editEvent.start, "HH:mm");
             const e = format(editEvent.end, "HH:mm");
-            setStartSlot(s);
-            setEndSlot(e === s ? null : e);
+            if (editEvent.type === "other" && s === "00:00" && e === "00:00") {
+                setIsTimeUnset(true);
+                setStartSlot(null);
+                setEndSlot(null);
+                setUseCustomTime(false);
+            } else {
+                setIsTimeUnset(false);
+                setStartSlot(s);
+                setEndSlot(e === s ? null : e);
+                const slotsToCheck = customSlots || (currentRole === "athlete" ? ATHLETE_TIME_SLOTS : COACH_TIME_SLOTS);
+                const matchesPreset = slotsToCheck.some((sl) => sl.start === s) && (!e || e === s || slotsToCheck.some((sl) => sl.end === e));
+                setUseCustomTime(canUseCustomTime && !matchesPreset);
+            }
             setIsSelectingRangeEnd(false);
-            const slotsToCheck = customSlots || (currentRole === "athlete" ? ATHLETE_TIME_SLOTS : COACH_TIME_SLOTS);
-            const matchesPreset = slotsToCheck.some((sl) => sl.start === s) && (!e || e === s || slotsToCheck.some((sl) => sl.end === e));
-            setUseCustomTime(canUseCustomTime && !matchesPreset);
             setParticipants(editEvent.participantName ? editEvent.participantName.split(", ") : []);
             const cName = editEvent.coachName === "성시우" ? "성시우 감독" : (editEvent.coachName || "");
             setCoachName(cName);
@@ -361,6 +350,7 @@ export function ScheduleEventDialog({
 
     // Time slot logic (athlete: 1 slot toggle, coach/admin: 2-click continuous range -> single card)
     const handleSlotClick = (slot: typeof COACH_TIME_SLOTS[0]) => {
+        setIsTimeUnset(false);
         if (currentRole === "athlete") {
             if (startSlot === slot.start) {
                 setStartSlot(null);
@@ -403,6 +393,7 @@ export function ScheduleEventDialog({
     };
 
     const timeLabel = useMemo(() => {
+        if (eventType === "other" && isTimeUnset) return "시간 미설정";
         if (!startSlot) return "시간을 선택하세요";
         const effectiveEnd = endSlot || startSlot;
         const covered = activeTimeSlots.filter((s) => s.start >= startSlot && s.end <= effectiveEnd);
@@ -412,22 +403,86 @@ export function ScheduleEventDialog({
         const matched = activeTimeSlots.find((s) => s.start === startSlot);
         if (matched) return `${matched.label} (${matched.start} ~ ${matched.end})`;
         return `${startSlot} ~ ${effectiveEnd}`;
-    }, [startSlot, endSlot, activeTimeSlots]);
+    }, [startSlot, endSlot, activeTimeSlots, eventType, isTimeUnset]);
 
     const isAthleteAnalysisLimitReached =
         currentRole === "athlete" && eventType === "analysis" && athleteAnalysisCount >= 2;
 
-    const handleSave = () => {
+    const handleStartEditUpcoming = (item: {
+        id: string;
+        startTime: string;
+        endTime?: string;
+        title: string;
+        type?: string;
+        coachName: string;
+        playerName: string;
+    }) => {
+        setEditingUpcomingId(item.id);
+        setTitle(item.title);
+        setTitleManuallySet(true);
+        if (item.type && ["analysis", "lesson", "consultation", "other"].includes(item.type)) {
+            setEventType(item.type as ScheduleEvent["type"]);
+        }
+        const startD = new Date(item.startTime);
+        const kstStart = new Date(startD.toLocaleString("en-US", { timeZone: "Asia/Seoul" }));
+        const yyyy = kstStart.getFullYear();
+        const mm = String(kstStart.getMonth() + 1).padStart(2, "0");
+        const dd = String(kstStart.getDate()).padStart(2, "0");
+        const sh = String(kstStart.getHours()).padStart(2, "0");
+        const sm = String(kstStart.getMinutes()).padStart(2, "0");
+        const s = `${sh}:${sm}`;
+        setDate(`${yyyy}-${mm}-${dd}`);
+        setStartSlot(s);
+
+        let e = s;
+        if (item.endTime) {
+            const endD = new Date(item.endTime);
+            const kstEnd = new Date(endD.toLocaleString("en-US", { timeZone: "Asia/Seoul" }));
+            if (!Number.isNaN(kstEnd.getTime())) {
+                e = `${String(kstEnd.getHours()).padStart(2, "0")}:${String(kstEnd.getMinutes()).padStart(2, "0")}`;
+            }
+        }
+        setEndSlot(e === s ? null : e);
+        setIsSelectingRangeEnd(false);
+
+        const slotsToCheck = customSlots || (currentRole === "athlete" ? ATHLETE_TIME_SLOTS : COACH_TIME_SLOTS);
+        const matchesPreset = slotsToCheck.some((sl) => sl.start === s) && (!e || e === s || slotsToCheck.some((sl) => sl.end === e));
+        setUseCustomTime(canUseCustomTime && !matchesPreset);
+
+        const cName = item.coachName === "성시우" ? "성시우 감독" : (item.coachName && item.coachName !== "-" ? item.coachName : "");
+        if (cName) setCoachName(cName);
+    };
+
+    const handleDeleteUpcoming = async (id: string) => {
+        if (!window.confirm("이 예약을 삭제하시겠습니까?")) return;
+        setUpcomingBusyId(id);
+        try {
+            const ok = await deleteEvent(id);
+            if (ok) {
+                setUpcomingPlayerSchedules((prev) => prev.filter((item) => item.id !== id));
+                if (editingUpcomingId === id) {
+                    resetForm();
+                }
+            } else {
+                alert("예약 삭제에 실패했습니다.");
+            }
+        } finally {
+            setUpcomingBusyId(null);
+        }
+    };
+
+    const handleSave = async () => {
         const finalTitle = effectiveTitle;
         if (isAthleteAnalysisLimitReached) {
             alert("분석 예약은 한 달에 2회까지만 가능합니다.");
             return;
         }
-        if (!startSlot) {
+        const isUnsetOther = eventType === "other" && isTimeUnset;
+        if (!isUnsetOther && !startSlot) {
             alert("시간을 선택해주세요.");
             return;
         }
-        if (useCustomTime && (!endSlot || endSlot <= startSlot)) {
+        if (!isUnsetOther && useCustomTime && (!endSlot || endSlot <= startSlot!)) {
             alert("종료 시간은 시작 시간보다 뒤여야 합니다.");
             return;
         }
@@ -443,13 +498,57 @@ export function ScheduleEventDialog({
             alert("참여 선수를 검색하여 선택해주세요.");
             return;
         }
-        const end = endSlot || startSlot;
+        const startStr = isUnsetOther ? "00:00" : startSlot!;
+        const end = isUnsetOther ? "00:00" : (endSlot || startSlot!);
         const cleanCoach = (coachName || "").replace(/ 감독$/, "").trim();
+        const startObj = new Date(`${date}T${startStr}:00+09:00`);
+        const endObj = new Date(`${date}T${end}:00+09:00`);
+
+        if (editingUpcomingId) {
+            setUpcomingBusyId(editingUpcomingId);
+            try {
+                const ok = await updateEvent({
+                    id: editingUpcomingId,
+                    title: finalTitle,
+                    type: eventType,
+                    start: startObj,
+                    end: endObj,
+                    participantName: participants.join(", ") || undefined,
+                    coachName: cleanCoach || undefined,
+                });
+                if (ok) {
+                    setUpcomingPlayerSchedules((prev) =>
+                        prev
+                            .map((item) =>
+                                item.id === editingUpcomingId
+                                    ? {
+                                          ...item,
+                                          title: finalTitle,
+                                          type: eventType,
+                                          startTime: startObj.toISOString(),
+                                          endTime: endObj.toISOString(),
+                                          coachName: cleanCoach || item.coachName,
+                                      }
+                                    : item
+                            )
+                            .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
+                    );
+                    alert("예약이 수정되었습니다.");
+                    resetForm();
+                } else {
+                    alert("예약 수정에 실패했습니다.");
+                }
+            } finally {
+                setUpcomingBusyId(null);
+            }
+            return;
+        }
+
         onSave({
             title: finalTitle,
             type: eventType,
-            start: new Date(`${date}T${startSlot}:00`),
-            end: new Date(`${date}T${end}:00`),
+            start: startObj,
+            end: endObj,
             participantName: participants.join(", ") || undefined,
             coachName: cleanCoach || undefined,
         });
@@ -460,12 +559,13 @@ export function ScheduleEventDialog({
     if (!isOpen) return null;
 
     const isAthleteEditOnly = currentRole === "athlete";
-    const isSlotOccupied = Boolean(startSlot && occupiedSlots.includes(startSlot));
-    const isInvalidCustomRange = Boolean(useCustomTime && startSlot && (!endSlot || endSlot <= startSlot));
+    const isUnsetOtherSelected = eventType === "other" && isTimeUnset;
+    const isSlotOccupied = Boolean(!isUnsetOtherSelected && startSlot && occupiedSlots.includes(startSlot));
+    const isInvalidCustomRange = Boolean(!isUnsetOtherSelected && useCustomTime && startSlot && (!endSlot || endSlot <= startSlot));
     const isSaveDisabled = Boolean(
         (isAthleteEditOnly && !editEvent) ||
         !effectiveTitle ||
-        !startSlot ||
+        (!isUnsetOtherSelected && !startSlot) ||
         isInvalidCustomRange ||
         (currentRole === "athlete" && (!coachName || isSlotOccupied)) ||
         (currentRole !== "athlete" && eventType !== "other" && participants.length === 0)
@@ -486,22 +586,31 @@ export function ScheduleEventDialog({
                     {/* Header */}
                     <div className="flex-shrink-0 flex items-center justify-between gap-2 px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800">
                         <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
-                            {editEvent ? (isAthleteEditOnly ? "일정 날짜·시간 변경" : "예약 수정") : "예약 등록"}
+                            {(editEvent || editingUpcomingId) ? (isAthleteEditOnly ? "일정 날짜·시간 변경" : "예약 수정") : "예약 등록"}
                         </h2>
                         <div className="flex items-center gap-1.5 shrink-0">
+                            {editingUpcomingId && (
+                                <button
+                                    type="button"
+                                    onClick={resetForm}
+                                    className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                                >
+                                    수정 취소
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 onClick={handleSave}
-                                disabled={isSaveDisabled}
+                                disabled={isSaveDisabled || Boolean(upcomingBusyId)}
                                 title={!startSlot ? "시간을 선택해주세요" : (currentRole === "athlete" && !coachName) ? "담당 코치를 선택해주세요" : (currentRole === "athlete" && isSlotOccupied) ? "선택하신 시간대에 코치 일정이 있어 예약할 수 없습니다" : !effectiveTitle ? "선수 또는 제목을 입력해주세요" : ""}
                                 className={cn(
                                     "px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-colors shadow-sm",
-                                    !isSaveDisabled
+                                    !isSaveDisabled && !upcomingBusyId
                                         ? "bg-brand-red text-white hover:bg-brand-red-dark cursor-pointer"
                                         : "bg-zinc-200 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-600 cursor-not-allowed"
                                 )}
                             >
-                                {editEvent ? "수정" : "예약"}
+                                {(editEvent || editingUpcomingId) ? "수정" : "예약"}
                             </button>
                             <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer">
                                 <X size={20} className="text-zinc-500" />
@@ -878,6 +987,26 @@ export function ScheduleEventDialog({
                                             </button>
                                         );
                                     })}
+                                    {eventType === "other" && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setIsTimeUnset(true);
+                                                setStartSlot(null);
+                                                setEndSlot(null);
+                                                setIsSelectingRangeEnd(false);
+                                                setUseCustomTime(false);
+                                            }}
+                                            className={cn(
+                                                "h-[42px] col-span-2 rounded-xl text-xs sm:text-sm font-semibold transition-all text-center border shadow-sm flex items-center justify-center cursor-pointer",
+                                                isTimeUnset
+                                                    ? "bg-brand-navy border-brand-navy text-white font-bold scale-[1.02] shadow"
+                                                    : "border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:border-zinc-400 text-zinc-700 dark:text-zinc-200"
+                                            )}
+                                        >
+                                            시간 미설정
+                                        </button>
+                                    )}
                                 </div>
                             )}
 
@@ -920,22 +1049,55 @@ export function ScheduleEventDialog({
                                                     endTimeStr = ` ~ ${String(kstEnd.getHours()).padStart(2, "0")}:${String(kstEnd.getMinutes()).padStart(2, "0")}`;
                                                 }
                                             }
+                                            const isBeingEdited = editingUpcomingId === item.id;
+                                            const isBusy = upcomingBusyId === item.id;
                                             return (
                                                 <div
                                                     key={item.id}
-                                                    className="flex items-center justify-between gap-2 bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/80 rounded-xl px-3 py-2 text-xs"
+                                                    className={cn(
+                                                        "flex items-center justify-between gap-2 bg-white dark:bg-zinc-900 border rounded-xl px-3 py-2 text-xs transition-all",
+                                                        isBeingEdited
+                                                            ? "border-brand-navy ring-1 ring-brand-navy/30"
+                                                            : "border-zinc-200/80 dark:border-zinc-700/80"
+                                                    )}
                                                 >
                                                     <div className="min-w-0">
                                                         <p className="font-bold text-zinc-800 dark:text-zinc-100 truncate">
                                                             {dateStr}{endTimeStr}
                                                         </p>
                                                         <p className="text-[11px] text-zinc-500 truncate mt-0.5">
-                                                            {item.title}
+                                                            {item.title} · {item.coachName}
                                                         </p>
                                                     </div>
-                                                    <span className="text-[11px] font-semibold text-zinc-400 shrink-0">
-                                                        {item.coachName}
-                                                    </span>
+                                                    {canUseCustomTime && (
+                                                        <div className="flex items-center gap-1 shrink-0">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleStartEditUpcoming(item)}
+                                                                disabled={isBusy}
+                                                                title="예약 수정"
+                                                                aria-label="예약 수정"
+                                                                className={cn(
+                                                                    "p-1.5 rounded-lg transition-colors cursor-pointer",
+                                                                    isBeingEdited
+                                                                        ? "bg-brand-navy text-white"
+                                                                        : "text-zinc-400 hover:text-brand-navy hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                                                                )}
+                                                            >
+                                                                <Edit2 size={13} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleDeleteUpcoming(item.id)}
+                                                                disabled={isBusy}
+                                                                title="예약 삭제"
+                                                                aria-label="예약 삭제"
+                                                                className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer disabled:opacity-40"
+                                                            >
+                                                                <Trash2 size={13} />
+                                                            </button>
+                                                        </div>
+                                                    )}
                                                 </div>
                                             );
                                         })}

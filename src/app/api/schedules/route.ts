@@ -377,12 +377,71 @@ export async function DELETE(request: Request) {
 export async function GET(request: Request) {
     try {
         const { searchParams } = new URL(request.url);
+        const upcomingForAthletes = searchParams.get('upcomingForAthletes');
         const coachName = searchParams.get('coachName');
         const date = searchParams.get('date');
         const excludeId = searchParams.get('excludeId');
         const athleteName = searchParams.get('athleteName');
 
         const supabase = getSupabaseAdmin();
+
+        if (upcomingForAthletes) {
+            const names = upcomingForAthletes
+                .split(',')
+                .map((n) => n.trim())
+                .filter(Boolean);
+            if (names.length === 0) {
+                return NextResponse.json({ upcoming: [] });
+            }
+            const { data: userRows } = await supabase
+                .from('users')
+                .select('id, name')
+                .in('name', names);
+
+            if (!userRows || userRows.length === 0) {
+                return NextResponse.json({ upcoming: [] });
+            }
+
+            const nameById: Record<string, string> = {};
+            userRows.forEach((u: any) => {
+                nameById[u.id] = u.name;
+            });
+
+            const todayKst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+            const { data: schRows, error: schErr } = await supabase
+                .from('schedules')
+                .select('id, user_id, title, event_type, start_time, end_time, status, creator:users!schedules_creator_id_fkey(name)')
+                .in('user_id', userRows.map((u: any) => u.id))
+                .gte('start_time', `${todayKst}T00:00:00+09:00`)
+                .neq('status', 'cancelled')
+                .order('start_time', { ascending: true })
+                .limit(20);
+
+            if (schErr) {
+                console.error('Error fetching upcoming athlete schedules:', schErr);
+                return NextResponse.json({ upcoming: [] });
+            }
+
+            const upcoming = (schRows || []).map((s: any) => {
+                const titleStr = s.title || '예약';
+                let inferredType = 'lesson';
+                if (titleStr.startsWith('[분석]')) inferredType = 'analysis';
+                else if (titleStr.startsWith('[상담]')) inferredType = 'consultation';
+                else if (s.event_type === 'other' || titleStr.startsWith('기타')) inferredType = 'other';
+
+                return {
+                    id: s.id,
+                    startTime: s.start_time,
+                    endTime: s.end_time,
+                    title: titleStr,
+                    type: inferredType,
+                    coachName: (s.creator as any)?.name || '-',
+                    playerName: nameById[s.user_id] || '',
+                };
+            });
+
+            return NextResponse.json({ upcoming });
+        }
 
         // Compute athlete's monthly analysis reservation count if athleteName and date are provided
         let athleteAnalysisMonthlyCount = 0;
