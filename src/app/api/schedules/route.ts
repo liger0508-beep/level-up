@@ -408,11 +408,14 @@ export async function GET(request: Request) {
             });
 
             const todayKst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+            const tomorrowKst = new Date(
+                new Date(`${todayKst}T00:00:00+09:00`).getTime() + 24 * 60 * 60 * 1000
+            ).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
             const { data: schRows, error: schErr } = await supabase
                 .from('schedules')
                 .select('id, user_id, title, event_type, start_time, end_time, status, creator:users!schedules_creator_id_fkey(name)')
                 .in('user_id', userRows.map((u: any) => u.id))
-                .gte('start_time', `${todayKst}T00:00:00+09:00`)
+                .gte('start_time', `${tomorrowKst}T00:00:00+09:00`)
                 .neq('status', 'cancelled')
                 .order('start_time', { ascending: true })
                 .limit(20);

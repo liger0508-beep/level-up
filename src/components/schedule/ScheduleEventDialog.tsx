@@ -1021,7 +1021,7 @@ export function ScheduleEventDialog({
                                 <div className="flex items-center justify-between">
                                     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-200">
                                         <Calendar size={13} className="text-brand-navy dark:text-brand-navy-light" />
-                                        오늘 이후 기존 예약
+                                        오늘 이후 예약
                                     </span>
                                     <span className="text-[11px] font-semibold text-zinc-400">
                                         {loadingUpcoming ? "조회 중..." : `${upcomingPlayerSchedules.length}건`}
@@ -1066,7 +1066,7 @@ export function ScheduleEventDialog({
                                                             {dateStr}{endTimeStr}
                                                         </p>
                                                         <p className="text-[11px] text-zinc-500 truncate mt-0.5">
-                                                            {item.title} · {item.coachName}
+                                                            {item.title}
                                                         </p>
                                                     </div>
                                                     {canUseCustomTime && (
