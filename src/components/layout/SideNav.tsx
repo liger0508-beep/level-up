@@ -161,6 +161,72 @@ export function SideNav() {
     const [permissions, setPermissions] = useState<any[]>([]);
     const [isDeleteAccountModalOpen, setIsDeleteAccountModalOpen] = useState(false);
     const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+    const [menuBadges, setMenuBadges] = useState<{ analysis: number; feedback: number; schedule: number }>({
+        analysis: 0,
+        feedback: 0,
+        schedule: 0,
+    });
+
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+        const nowIso = new Date().toISOString();
+        let analysisSeenAt = localStorage.getItem("gla_seen_analysis_at");
+        let scheduleSeenAt = localStorage.getItem("gla_seen_schedule_at");
+
+        if (!analysisSeenAt) {
+            analysisSeenAt = nowIso;
+            localStorage.setItem("gla_seen_analysis_at", analysisSeenAt);
+        }
+        if (!scheduleSeenAt) {
+            scheduleSeenAt = nowIso;
+            localStorage.setItem("gla_seen_schedule_at", scheduleSeenAt);
+        }
+
+        if (pathname.startsWith("/analysis")) {
+            analysisSeenAt = nowIso;
+            localStorage.setItem("gla_seen_analysis_at", analysisSeenAt);
+            setMenuBadges((prev) => ({ ...prev, analysis: 0 }));
+        }
+        if (pathname === "/schedule") {
+            scheduleSeenAt = nowIso;
+            localStorage.setItem("gla_seen_schedule_at", scheduleSeenAt);
+            setMenuBadges((prev) => ({ ...prev, schedule: 0 }));
+        }
+
+        let cancelled = false;
+        const loadBadges = async () => {
+            try {
+                const aSeen = localStorage.getItem("gla_seen_analysis_at") || nowIso;
+                const sSeen = localStorage.getItem("gla_seen_schedule_at") || nowIso;
+                const res = await fetch(
+                    `/api/menu-badges?analysisSeenAt=${encodeURIComponent(aSeen)}&scheduleSeenAt=${encodeURIComponent(sSeen)}`,
+                    { cache: "no-store" }
+                );
+                if (!res.ok || cancelled) return;
+                const data = await res.json();
+                if (!cancelled) {
+                    setMenuBadges({
+                        analysis: pathname.startsWith("/analysis") ? 0 : (data.analysis || 0),
+                        feedback: data.feedback || 0,
+                        schedule: pathname === "/schedule" ? 0 : (data.schedule || 0),
+                    });
+                }
+            } catch {
+                // ignore badge fetch errors
+            }
+        };
+
+        loadBadges();
+        const timer = setInterval(loadBadges, 60000);
+        const onFocus = () => loadBadges();
+        window.addEventListener("focus", onFocus);
+
+        return () => {
+            cancelled = true;
+            clearInterval(timer);
+            window.removeEventListener("focus", onFocus);
+        };
+    }, [pathname]);
 
     const handleDeleteAccount = async () => {
         if (isDeletingAccount) return;
@@ -412,10 +478,15 @@ export function SideNav() {
                         <span className="text-[9px] font-bold mt-0.5 leading-none">Board</span>
                     </Link>
                     <Link href="/analysis" className={cn(
-                        "flex flex-col items-center justify-center min-w-[40px] py-1 rounded-lg transition-all",
+                        "relative flex flex-col items-center justify-center min-w-[40px] py-1 rounded-lg transition-all",
                         pathname.startsWith("/analysis") ? "text-brand-navy dark:text-brand-navy-light" : "text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
                     )}>
                         <LineChart size={18} />
+                        {menuBadges.analysis > 0 && (
+                            <span className="absolute top-0 right-1 min-w-[14px] h-[14px] px-1 rounded-full bg-brand-red text-white text-[9px] font-bold flex items-center justify-center leading-none">
+                                {menuBadges.analysis > 99 ? "99+" : menuBadges.analysis}
+                            </span>
+                        )}
                         <span className="text-[9px] font-bold mt-0.5 leading-none">Analysis</span>
                     </Link>
                     <Link href="/scores" className={cn(
@@ -499,18 +570,27 @@ export function SideNav() {
                                             other.href.length > item.href!.length
                                         )
                                     );
+                                    const singleBadge =
+                                        item.key === "analysis" ? menuBadges.analysis : 0;
                                     return (
                                         <Link
                                             key={item.title}
                                             href={item.href!}
-                                            className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors
+                                            className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors
                                             ${isActive
                                                     ? "bg-brand-navy/10 text-brand-navy dark:bg-brand-navy/20 dark:text-white"
                                                     : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 hover:text-zinc-900 dark:hover:text-zinc-100"
                                                 }`}
                                         >
-                                            <Icon size={18} />
-                                            {item.title}
+                                            <span className="flex items-center gap-3 min-w-0">
+                                                <Icon size={18} />
+                                                <span className="truncate">{item.title}</span>
+                                            </span>
+                                            {singleBadge > 0 && (
+                                                <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-brand-red text-white text-[10px] font-bold flex items-center justify-center leading-none shrink-0">
+                                                    {singleBadge > 99 ? "99+" : singleBadge}
+                                                </span>
+                                            )}
                                         </Link>
                                     );
                                 }
@@ -520,6 +600,13 @@ export function SideNav() {
                                 const isAnyChildActive = item.subItems?.some(
                                     sub => pathname === sub.href || pathname.startsWith(sub.href + '/')
                                 );
+
+                                const groupBadge =
+                                    item.title === "스케쥴"
+                                        ? menuBadges.schedule
+                                        : item.title === "운영/관리"
+                                        ? menuBadges.feedback
+                                        : 0;
 
                                 return (
                                     <div key={item.title} className="space-y-1">
@@ -535,17 +622,30 @@ export function SideNav() {
                                                 <Icon size={18} className={isAnyChildActive ? "text-brand-navy dark:text-brand-navy-light" : "text-zinc-400"} />
                                                 {item.title}
                                             </div>
-                                            {isMenuOpen ? (
-                                                <ChevronDown size={16} className="text-zinc-400" />
-                                            ) : (
-                                                <ChevronRight size={16} className="text-zinc-400" />
-                                            )}
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                {groupBadge > 0 && (
+                                                    <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-brand-red text-white text-[10px] font-bold flex items-center justify-center leading-none">
+                                                        {groupBadge > 99 ? "99+" : groupBadge}
+                                                    </span>
+                                                )}
+                                                {isMenuOpen ? (
+                                                    <ChevronDown size={16} className="text-zinc-400" />
+                                                ) : (
+                                                    <ChevronRight size={16} className="text-zinc-400" />
+                                                )}
+                                            </div>
                                         </button>
 
                                         {isMenuOpen && (
                                             <div className="pl-10 space-y-1 mt-1 mb-2">
                                                 {filteredSubItems?.map((sub) => {
                                                     const isSubActive = pathname === sub.href;
+                                                    const subBadge =
+                                                        sub.key === "schedule"
+                                                            ? menuBadges.schedule
+                                                            : sub.key === "lesson-inspection"
+                                                            ? menuBadges.feedback
+                                                            : 0;
                                                     return (
                                                         <Link
                                                             key={sub.title}
@@ -555,13 +655,18 @@ export function SideNav() {
                                                                     sessionStorage.removeItem("gla_report_athlete_id");
                                                                 }
                                                             }}
-                                                            className={`block px-3 py-2 rounded-lg text-sm transition-colors
+                                                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm transition-colors
                                                             ${isSubActive
                                                                     ? "bg-brand-navy/5 text-brand-navy font-semibold dark:bg-brand-navy/20 dark:text-white"
                                                                     : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-900/50"
                                                                 }`}
                                                         >
-                                                            {sub.title}
+                                                            <span className="truncate">{sub.title}</span>
+                                                            {subBadge > 0 && (
+                                                                <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-brand-red text-white text-[10px] font-bold flex items-center justify-center leading-none shrink-0">
+                                                                    {subBadge > 99 ? "99+" : subBadge}
+                                                                </span>
+                                                            )}
                                                         </Link>
                                                     );
                                                 })}
