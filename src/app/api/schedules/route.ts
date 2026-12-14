@@ -552,15 +552,40 @@ export async function GET(request: Request) {
             });
         });
 
+        const blockedSlots: string[] = [];
         // Also check coach blockout rules from settings/coach_blockouts.json
         try {
-            const { data: bData } = await supabase.storage
-                .from('records')
-                .download('settings/coach_blockouts.json');
+            const cachedEntry = (globalThis as any).__coachBlockoutsCache as { data: any[]; ts: number } | undefined;
+            let blockouts: any[] | null = cachedEntry && Date.now() - cachedEntry.ts < 10000 ? cachedEntry.data : null;
 
-            if (bData) {
-                const text = await bData.text();
-                const blockouts: any[] = JSON.parse(text || '[]');
+            if (!blockouts) {
+                let text: string | null = null;
+                const { data: signed } = await supabase.storage
+                    .from('records')
+                    .createSignedUrl('settings/coach_blockouts.json', 60);
+
+                if (signed?.signedUrl) {
+                    const res = await fetch(`${signed.signedUrl}&t=${Date.now()}`, { cache: 'no-store' });
+                    if (res.ok) {
+                        text = await res.text();
+                    }
+                }
+
+                if (text === null) {
+                    const { data: bData } = await supabase.storage
+                        .from('records')
+                        .download('settings/coach_blockouts.json');
+                    if (bData) {
+                        text = await bData.text();
+                    }
+                }
+
+                if (text !== null) {
+                    blockouts = JSON.parse(text || '[]');
+                }
+            }
+
+            if (blockouts) {
                 const [y, m, d] = date.split('-').map(Number);
                 const targetDayOfWeek = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 
@@ -577,22 +602,26 @@ export async function GET(request: Request) {
                     return false;
                 });
 
+                const markBlocked = (slotKey: string) => {
+                    if (!occupiedSlots.includes(slotKey)) {
+                        occupiedSlots.push(slotKey);
+                        if (!blockedSlots.includes(slotKey)) blockedSlots.push(slotKey);
+                    }
+                };
+
                 matchedBlockouts.forEach(b => {
                     if (b.allDay) {
-                        slotDefinitions.forEach(s => {
-                            if (!occupiedSlots.includes(s.key)) occupiedSlots.push(s.key);
-                        });
+                        slotDefinitions.forEach(s => markBlocked(s.key));
                     } else if (Array.isArray(b.slots)) {
                         b.slots.forEach((bs: string) => {
-                            // Exact match
-                            if (!occupiedSlots.includes(bs)) occupiedSlots.push(bs);
+                            markBlocked(bs);
                             // Also check range overlap in case blockout uses different slot granularity
                             const bsStart = new Date(`${date}T${bs}:00+09:00`).getTime();
                             const bsEnd = bsStart + slotDurationMs;
                             if (!isNaN(bsStart)) {
                                 slotDefinitions.forEach(slot => {
                                     if (slot.start < bsEnd && slot.end > bsStart) {
-                                        if (!occupiedSlots.includes(slot.key)) occupiedSlots.push(slot.key);
+                                        markBlocked(slot.key);
                                     }
                                 });
                             }
@@ -604,8 +633,8 @@ export async function GET(request: Request) {
             console.error('Error checking blockouts in schedule get:', bErr);
         }
 
-        return NextResponse.json({ occupiedSlots, resolvedSlots, athleteAnalysisMonthlyCount });
+        return NextResponse.json({ occupiedSlots, blockedSlots, resolvedSlots, athleteAnalysisMonthlyCount });
     } catch (err: any) {
-        return NextResponse.json({ error: err.message, occupiedSlots: [] }, { status: 500 });
+        return NextResponse.json({ error: err.message, occupiedSlots: [], blockedSlots: [] }, { status: 500 });
     }
 }

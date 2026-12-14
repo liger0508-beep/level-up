@@ -93,6 +93,14 @@ export function ScheduleEventDialog({
     const [coachName, setCoachName] = useState("성시우 감독");
     const [coaches, setCoaches] = useState<{ id: string; name: string; branch?: string; role?: string; status?: string }[]>([]);
     const [occupiedSlots, setOccupiedSlots] = useState<string[]>([]);
+    const [blockedSlots, setBlockedSlots] = useState<string[]>([]);
+    const [dayBlockouts, setDayBlockouts] = useState<
+        { id: string; coachId?: string; coachName: string; type: "recurring" | "specific_date"; dayOfWeek?: number; date?: string; allDay: boolean; slots?: string[]; reason?: string }[]
+    >([]);
+    const [dialogMode, setDialogMode] = useState<"booking" | "blockout">("booking");
+    const [isBlockoutBusy, setIsBlockoutBusy] = useState(false);
+    const [slotRefreshKey, setSlotRefreshKey] = useState(0);
+    const [authUserRole, setAuthUserRole] = useState<string>("");
     const [customSlots, setCustomSlots] = useState<typeof COACH_TIME_SLOTS | null>(null);
     const [isLoadingSlots, setIsLoadingSlots] = useState(false);
     const [isSelectingRangeEnd, setIsSelectingRangeEnd] = useState(false);
@@ -145,11 +153,22 @@ export function ScheduleEventDialog({
     useEffect(() => {
         const fetchCoaches = async () => {
             const supabase = createClient();
-            const { data } = await supabase
-                .from("users")
-                .select("id, name, branch, role, status")
-                .in("role", ["coach", "admin", "headquarter"])
-                .order("name", { ascending: true });
+            const [{ data }, { data: authData }] = await Promise.all([
+                supabase
+                    .from("users")
+                    .select("id, name, branch, role, status")
+                    .in("role", ["coach", "admin", "headquarter"])
+                    .order("name", { ascending: true }),
+                supabase.auth.getUser(),
+            ]);
+            if (authData?.user) {
+                const { data: me } = await supabase
+                    .from("users")
+                    .select("role")
+                    .eq("id", authData.user.id)
+                    .maybeSingle();
+                if (me?.role) setAuthUserRole(me.role);
+            }
             if (data) {
                 setCoaches(
                     data.filter(
@@ -164,16 +183,48 @@ export function ScheduleEventDialog({
         fetchCoaches();
     }, []);
 
+    const isSuperAdmin = useMemo(() => {
+        const selfClean = (currentCoachName || currentUserName || "").replace(/ (감독|코치|프로)$/, "").trim();
+        const matchedSelf = coaches.find(
+            (c) => (c.name || "").replace(/ (감독|코치|프로)$/, "").trim() === selfClean
+        );
+        return (
+            currentCoachName === "슈퍼관리자" ||
+            currentUserName === "슈퍼관리자" ||
+            authUserRole === "admin" ||
+            matchedSelf?.role === "admin"
+        );
+    }, [currentCoachName, currentUserName, authUserRole, coaches]);
+
     const availableCoaches = useMemo(() => {
+        if (dialogMode === "booking" && eventType === "analysis") {
+            return [{ id: "sung-siwoo", name: "성시우 감독", originalName: "성시우" }];
+        }
+
+        // For non-super-admin coaches/staff, show only themselves
+        if (currentRole !== "athlete" && !isSuperAdmin) {
+            const rawSelf = (initialCoachName || currentCoachName || currentUserName || "").trim();
+            const cleanSelf = rawSelf.replace(/ (감독|코치|프로)$/, "").trim();
+            if (cleanSelf) {
+                const matched = coaches.find(
+                    (c) =>
+                        c.name === rawSelf ||
+                        c.name === cleanSelf ||
+                        c.name.replace(/ (감독|코치|프로)$/, "").trim() === cleanSelf
+                );
+                if (matched) {
+                    return [{ id: matched.id, name: matched.name, originalName: matched.name }];
+                }
+                return [{ id: "self-coach", name: rawSelf, originalName: cleanSelf }];
+            }
+        }
+
         if (initialCoachName) {
             const list = coaches.map(c => ({ id: c.id, name: c.name, originalName: c.name }));
             if (!list.some(c => c.name === initialCoachName || c.originalName === initialCoachName)) {
                 list.unshift({ id: "initial-coach", name: initialCoachName, originalName: initialCoachName });
             }
             return list;
-        }
-        if (eventType === "analysis") {
-            return [{ id: "sung-siwoo", name: "성시우 감독", originalName: "성시우" }];
         }
 
         // For lesson, consultation, other: exclude 슈퍼관리자 and ensure 성시우 is included
@@ -196,9 +247,10 @@ export function ScheduleEventDialog({
         }
 
         return resultList;
-    }, [eventType, currentRole, currentUserBranch, coaches, initialCoachName]);
+    }, [dialogMode, eventType, currentRole, currentUserBranch, coaches, initialCoachName, isSuperAdmin, currentCoachName, currentUserName]);
 
     const resetForm = () => {
+        setDialogMode("booking");
         setEditingUpcomingId(null);
         setIsTimeUnset(false);
         setTitle("");
@@ -225,6 +277,16 @@ export function ScheduleEventDialog({
             setCoachName(initialCoachName);
             return;
         }
+        if (dialogMode === "blockout") {
+            if (!coachName) {
+                if (currentRole === "coach" && currentCoachName && currentCoachName !== "슈퍼관리자") {
+                    setCoachName(currentCoachName);
+                } else if (availableCoaches.length > 0) {
+                    setCoachName(availableCoaches[0].originalName || availableCoaches[0].name);
+                }
+            }
+            return;
+        }
         if (eventType === "analysis") {
             setCoachName("성시우 감독");
         } else {
@@ -238,12 +300,14 @@ export function ScheduleEventDialog({
                 }
             }
         }
-    }, [eventType, currentRole, currentCoachName, availableCoaches]);
+    }, [dialogMode, eventType, currentRole, currentCoachName, availableCoaches]);
 
-    // Fetch occupied slots for the selected coach on the given date
+    // Fetch occupied slots & coach blockouts for the selected coach on the given date
     useEffect(() => {
         if (!isOpen || !date || (!coachName && currentRole !== "athlete")) {
             setOccupiedSlots([]);
+            setBlockedSlots([]);
+            setDayBlockouts([]);
             return;
         }
 
@@ -252,11 +316,20 @@ export function ScheduleEventDialog({
 
         const cleanCoach = coachName.replace(/ (감독|코치|프로)$/, '').trim();
         const athleteParam = currentRole === "athlete" && currentUserName ? `&athleteName=${encodeURIComponent(currentUserName)}` : "";
-        fetch(`/api/schedules?coachName=${encodeURIComponent(cleanCoach)}&date=${date}&excludeId=${editEvent?.id || ""}${athleteParam}&_t=${Date.now()}`, { cache: "no-store" })
-            .then((res) => res.json())
-            .then((data) => {
+        const schedulePromise = fetch(`/api/schedules?coachName=${encodeURIComponent(cleanCoach)}&date=${date}&excludeId=${editEvent?.id || ""}${athleteParam}&_t=${Date.now()}`, { cache: "no-store" })
+            .then((res) => res.json());
+        const blockoutPromise = canUseCustomTime && cleanCoach
+            ? fetch(`/api/schedule-manage/blockouts?coachName=${encodeURIComponent(cleanCoach)}&date=${date}&_t=${Date.now()}`, { cache: "no-store" })
+                .then((res) => res.json())
+                .catch(() => ({ blockouts: [] }))
+            : Promise.resolve({ blockouts: [] });
+
+        Promise.all([schedulePromise, blockoutPromise])
+            .then(([data, bData]) => {
                 if (isMounted) {
                     setOccupiedSlots(data.occupiedSlots || []);
+                    setBlockedSlots(data.blockedSlots || []);
+                    setDayBlockouts(Array.isArray(bData?.blockouts) ? bData.blockouts : []);
                     setCustomSlots(
                         Array.isArray(data.resolvedSlots) && data.resolvedSlots.length > 0
                             ? data.resolvedSlots
@@ -271,6 +344,8 @@ export function ScheduleEventDialog({
                 console.error("Failed to fetch occupied slots:", err);
                 if (isMounted) {
                     setOccupiedSlots([]);
+                    setBlockedSlots([]);
+                    setDayBlockouts([]);
                     setCustomSlots(null);
                 }
             })
@@ -281,7 +356,7 @@ export function ScheduleEventDialog({
         return () => {
             isMounted = false;
         };
-    }, [isOpen, coachName, date, editEvent?.id, currentRole, currentUserName]);
+    }, [isOpen, coachName, date, editEvent?.id, currentRole, currentUserName, canUseCustomTime, slotRefreshKey]);
 
     // If currently selected slot is occupied (athlete only), reset it
     useEffect(() => {
@@ -348,8 +423,282 @@ export function ScheduleEventDialog({
 
     const activeTimeSlots = customSlots || (currentRole === "athlete" ? ATHLETE_TIME_SLOTS : COACH_TIME_SLOTS);
 
+    const cleanSelectedCoach = coachName.replace(/ (감독|코치|프로)$/, '').trim();
+    const hasSpecificAllDayBlock = dayBlockouts.some((b) => b.type === "specific_date" && b.allDay);
+    const hasRecurringForDay = dayBlockouts.some((b) => b.type === "recurring");
+    const isAllDayBlocked =
+        hasSpecificAllDayBlock ||
+        hasRecurringForDay ||
+        (activeTimeSlots.length > 0 && activeTimeSlots.every((s) => blockedSlots.includes(s.start)));
+
+    const handleUnblockSingleSlot = async (slotStart: string) => {
+        if (!cleanSelectedCoach || !date || isBlockoutBusy) return;
+        const prevBlocked = blockedSlots;
+        const prevOccupied = occupiedSlots;
+        const prevDayBlockouts = dayBlockouts;
+        const allSlotKeys = activeTimeSlots.map((s) => s.start);
+
+        setBlockedSlots((prev) => prev.filter((s) => s !== slotStart));
+        setOccupiedSlots((prev) => prev.filter((s) => s !== slotStart));
+        setDayBlockouts((prev) =>
+            prev
+                .map((b) => {
+                    const base = b.allDay ? allSlotKeys : (b.slots || []);
+                    const nextSlots = base.filter((s) => s !== slotStart);
+                    return { ...b, allDay: false, slots: nextSlots };
+                })
+                .filter((b) => (b.slots?.length || 0) > 0)
+        );
+        setIsBlockoutBusy(true);
+        try {
+            const res = await fetch("/api/schedule-manage/blockouts", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    action: "unblockSlot",
+                    coachName: cleanSelectedCoach,
+                    date,
+                    slot: slotStart,
+                    allSlotKeys,
+                }),
+            });
+            if (!res.ok) {
+                setBlockedSlots(prevBlocked);
+                setOccupiedSlots(prevOccupied);
+                setDayBlockouts(prevDayBlockouts);
+                alert("휴무 해제에 실패했습니다.");
+                return;
+            }
+            const json = await res.json().catch(() => null);
+            if (Array.isArray(json?.dayBlockouts)) {
+                setDayBlockouts(json.dayBlockouts);
+            }
+        } catch (err) {
+            setBlockedSlots(prevBlocked);
+            setOccupiedSlots(prevOccupied);
+            setDayBlockouts(prevDayBlockouts);
+            console.error("Failed to unblock slot:", err);
+            alert("휴무 해제 중 오류가 발생했습니다.");
+        } finally {
+            setIsBlockoutBusy(false);
+        }
+    };
+
+    const handleToggleBlockoutSlot = async (slotStart: string) => {
+        if (!cleanSelectedCoach || !date || isBlockoutBusy) return;
+        const isBlocked = blockedSlots.includes(slotStart);
+        if (isBlocked) {
+            await handleUnblockSingleSlot(slotStart);
+            return;
+        }
+        const prevBlocked = blockedSlots;
+        const prevOccupied = occupiedSlots;
+        const prevDayBlockouts = dayBlockouts;
+
+        setBlockedSlots((prev) => (prev.includes(slotStart) ? prev : [...prev, slotStart]));
+        setOccupiedSlots((prev) => (prev.includes(slotStart) ? prev : [...prev, slotStart]));
+        setIsBlockoutBusy(true);
+        try {
+            const res = await fetch("/api/schedule-manage/blockouts", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    coachName: cleanSelectedCoach,
+                    type: "specific_date",
+                    date,
+                    allDay: false,
+                    slots: [slotStart],
+                    reason: "일정 불가",
+                    createdBy: currentUserName || currentCoachName || cleanSelectedCoach,
+                }),
+            });
+            if (!res.ok) {
+                setBlockedSlots(prevBlocked);
+                setOccupiedSlots(prevOccupied);
+                setDayBlockouts(prevDayBlockouts);
+                alert("휴무 설정에 실패했습니다.");
+                return;
+            }
+            const json = await res.json().catch(() => null);
+            if (json?.rule) {
+                setDayBlockouts((prev) => [json.rule, ...prev]);
+            }
+        } catch (err) {
+            setBlockedSlots(prevBlocked);
+            setOccupiedSlots(prevOccupied);
+            setDayBlockouts(prevDayBlockouts);
+            console.error("Failed to block slot:", err);
+            alert("휴무 설정 중 오류가 발생했습니다.");
+        } finally {
+            setIsBlockoutBusy(false);
+        }
+    };
+
+    const handleToggleAllDayBlockout = async () => {
+        if (!cleanSelectedCoach || !date || isBlockoutBusy) return;
+        const prevBlocked = blockedSlots;
+        const prevOccupied = occupiedSlots;
+        const prevDayBlockouts = dayBlockouts;
+        const allSlotKeys = activeTimeSlots.map((s) => s.start);
+        const turningOff = isAllDayBlocked;
+
+        if (turningOff) {
+            setOccupiedSlots((prev) => prev.filter((s) => !prevBlocked.includes(s)));
+            setBlockedSlots([]);
+            setDayBlockouts([]);
+        } else {
+            setBlockedSlots((prev) => Array.from(new Set([...prev, ...allSlotKeys])));
+            setOccupiedSlots((prev) => Array.from(new Set([...prev, ...allSlotKeys])));
+        }
+        setIsBlockoutBusy(true);
+        try {
+            if (turningOff) {
+                if (prevDayBlockouts.some((b) => b.type === "specific_date")) {
+                    await fetch("/api/schedule-manage/blockouts", {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            action: "clearDateSpecific",
+                            coachName: cleanSelectedCoach,
+                            date,
+                        }),
+                    });
+                }
+                const recurringRules = prevDayBlockouts.filter((b) => b.type === "recurring");
+                for (const r of recurringRules) {
+                    await fetch("/api/schedule-manage/blockouts", {
+                        method: "DELETE",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ id: r.id }),
+                    });
+                }
+            } else {
+                const res = await fetch("/api/schedule-manage/blockouts", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        coachName: cleanSelectedCoach,
+                        type: "specific_date",
+                        date,
+                        allDay: true,
+                        reason: "일정 불가",
+                        createdBy: currentUserName || currentCoachName || cleanSelectedCoach,
+                    }),
+                });
+                if (!res.ok) {
+                    setBlockedSlots(prevBlocked);
+                    setOccupiedSlots(prevOccupied);
+                    setDayBlockouts(prevDayBlockouts);
+                    alert("전체 휴무 설정에 실패했습니다.");
+                    return;
+                }
+                const json = await res.json().catch(() => null);
+                if (json?.rule) {
+                    setDayBlockouts((prev) => [json.rule, ...prev]);
+                }
+            }
+        } catch (err) {
+            setBlockedSlots(prevBlocked);
+            setOccupiedSlots(prevOccupied);
+            setDayBlockouts(prevDayBlockouts);
+            console.error("Failed to toggle all-day blockout:", err);
+            alert("전체 휴무 설정 중 오류가 발생했습니다.");
+        } finally {
+            setIsBlockoutBusy(false);
+        }
+    };
+
+    const handleToggleRecurringBlockout = async () => {
+        if (!cleanSelectedCoach || !date || isBlockoutBusy) return;
+        const prevBlocked = blockedSlots;
+        const prevOccupied = occupiedSlots;
+        const prevDayBlockouts = dayBlockouts;
+        const allSlotKeys = activeTimeSlots.map((s) => s.start);
+        const recurringRules = prevDayBlockouts.filter((b) => b.type === "recurring");
+        const turningOff = recurringRules.length > 0;
+
+        if (turningOff) {
+            const remainingSpecific = prevDayBlockouts.filter((b) => b.type !== "recurring");
+            const remainingBlocked = new Set<string>();
+            remainingSpecific.forEach((b) => {
+                if (b.allDay) {
+                    allSlotKeys.forEach((k) => remainingBlocked.add(k));
+                } else if (Array.isArray(b.slots)) {
+                    b.slots.forEach((k) => remainingBlocked.add(k));
+                }
+            });
+            const nextBlockedArr = Array.from(remainingBlocked);
+            setOccupiedSlots((prev) => [
+                ...prev.filter((s) => !prevBlocked.includes(s)),
+                ...nextBlockedArr,
+            ]);
+            setBlockedSlots(nextBlockedArr);
+            setDayBlockouts(remainingSpecific);
+        } else {
+            setBlockedSlots((prev) => Array.from(new Set([...prev, ...allSlotKeys])));
+            setOccupiedSlots((prev) => Array.from(new Set([...prev, ...allSlotKeys])));
+        }
+
+        setIsBlockoutBusy(true);
+        try {
+            if (turningOff) {
+                for (const r of recurringRules) {
+                    await fetch("/api/schedule-manage/blockouts", {
+                        method: "DELETE",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ id: r.id }),
+                    });
+                }
+            } else {
+                const [y, m, d] = date.split("-").map(Number);
+                const dayOfWeek = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+                const res = await fetch("/api/schedule-manage/blockouts", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        coachName: cleanSelectedCoach,
+                        type: "recurring",
+                        dayOfWeek,
+                        allDay: true,
+                        reason: "정기 휴무",
+                        createdBy: currentUserName || currentCoachName || cleanSelectedCoach,
+                    }),
+                });
+                if (!res.ok) {
+                    setBlockedSlots(prevBlocked);
+                    setOccupiedSlots(prevOccupied);
+                    setDayBlockouts(prevDayBlockouts);
+                    alert("반복 휴무 설정에 실패했습니다.");
+                    return;
+                }
+                const json = await res.json().catch(() => null);
+                if (json?.rule) {
+                    setDayBlockouts((prev) => [json.rule, ...prev]);
+                }
+            }
+        } catch (err) {
+            setBlockedSlots(prevBlocked);
+            setOccupiedSlots(prevOccupied);
+            setDayBlockouts(prevDayBlockouts);
+            console.error("Failed to toggle recurring blockout:", err);
+            alert("반복 휴무 설정 중 오류가 발생했습니다.");
+        } finally {
+            setIsBlockoutBusy(false);
+        }
+    };
+
     // Time slot logic (athlete: 1 slot toggle, coach/admin: 2-click continuous range -> single card)
-    const handleSlotClick = (slot: typeof COACH_TIME_SLOTS[0]) => {
+    const handleSlotClick = async (slot: typeof COACH_TIME_SLOTS[0]) => {
+        if (dialogMode === "blockout") {
+            await handleToggleBlockoutSlot(slot.start);
+            return;
+        }
+        if (canUseCustomTime && blockedSlots.includes(slot.start)) {
+            if (window.confirm("해당 시간의 휴무를 해제하시겠습니까?")) {
+                await handleUnblockSingleSlot(slot.start);
+            }
+            return;
+        }
         setIsTimeUnset(false);
         if (currentRole === "athlete") {
             if (startSlot === slot.start) {
@@ -585,9 +934,41 @@ export function ScheduleEventDialog({
 
                     {/* Header */}
                     <div className="flex-shrink-0 flex items-center justify-between gap-2 px-5 py-3.5 border-b border-zinc-100 dark:border-zinc-800">
-                        <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
-                            {(editEvent || editingUpcomingId) ? (isAthleteEditOnly ? "일정 날짜·시간 변경" : "예약 수정") : "예약 등록"}
-                        </h2>
+                        {(editEvent || editingUpcomingId || !canUseCustomTime) ? (
+                            <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
+                                {(editEvent || editingUpcomingId) ? (isAthleteEditOnly ? "일정 날짜·시간 변경" : "예약 수정") : "예약 등록"}
+                            </h2>
+                        ) : (
+                            <div className="inline-flex items-center p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700">
+                                <button
+                                    type="button"
+                                    onClick={() => setDialogMode("booking")}
+                                    className={cn(
+                                        "px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer",
+                                        dialogMode === "booking"
+                                            ? "bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 shadow-sm"
+                                            : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                                    )}
+                                >
+                                    예약
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setDialogMode("blockout");
+                                        setUseCustomTime(false);
+                                    }}
+                                    className={cn(
+                                        "px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer",
+                                        dialogMode === "blockout"
+                                            ? "bg-brand-navy text-white shadow-sm"
+                                            : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+                                    )}
+                                >
+                                    휴무
+                                </button>
+                            </div>
+                        )}
                         <div className="flex items-center gap-1.5 shrink-0">
                             {editingUpcomingId && (
                                 <button
@@ -598,20 +979,22 @@ export function ScheduleEventDialog({
                                     수정 취소
                                 </button>
                             )}
-                            <button
-                                type="button"
-                                onClick={handleSave}
-                                disabled={isSaveDisabled || Boolean(upcomingBusyId)}
-                                title={!startSlot ? "시간을 선택해주세요" : (currentRole === "athlete" && !coachName) ? "담당 코치를 선택해주세요" : (currentRole === "athlete" && isSlotOccupied) ? "선택하신 시간대에 코치 일정이 있어 예약할 수 없습니다" : !effectiveTitle ? "선수 또는 제목을 입력해주세요" : ""}
-                                className={cn(
-                                    "px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-colors shadow-sm",
-                                    !isSaveDisabled && !upcomingBusyId
-                                        ? "bg-brand-red text-white hover:bg-brand-red-dark cursor-pointer"
-                                        : "bg-zinc-200 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-600 cursor-not-allowed"
-                                )}
-                            >
-                                {(editEvent || editingUpcomingId) ? "수정" : "예약"}
-                            </button>
+                            {dialogMode === "booking" && (
+                                <button
+                                    type="button"
+                                    onClick={handleSave}
+                                    disabled={isSaveDisabled || Boolean(upcomingBusyId)}
+                                    title={!startSlot ? "시간을 선택해주세요" : (currentRole === "athlete" && !coachName) ? "담당 코치를 선택해주세요" : (currentRole === "athlete" && isSlotOccupied) ? "선택하신 시간대에 코치 일정이 있어 예약할 수 없습니다" : !effectiveTitle ? "선수 또는 제목을 입력해주세요" : ""}
+                                    className={cn(
+                                        "px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-colors shadow-sm",
+                                        !isSaveDisabled && !upcomingBusyId
+                                            ? "bg-brand-red text-white hover:bg-brand-red-dark cursor-pointer"
+                                            : "bg-zinc-200 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-600 cursor-not-allowed"
+                                    )}
+                                >
+                                    {(editEvent || editingUpcomingId) ? "수정" : "예약"}
+                                </button>
+                            )}
                             <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer">
                                 <X size={20} className="text-zinc-500" />
                             </button>
@@ -622,6 +1005,7 @@ export function ScheduleEventDialog({
                     <div className="px-4 sm:px-5 py-3 pb-6 flex flex-col gap-3 overflow-y-auto flex-1 min-h-0">
 
                         {/* 1. Reservation type */}
+                        {dialogMode === "booking" && (
                         <div>
                             <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-2">예약 유형</label>
                             <div className="grid grid-cols-4 gap-2">
@@ -669,6 +1053,7 @@ export function ScheduleEventDialog({
                                 </div>
                             )}
                         </div>
+                        )}
 
                         {/* 2. Coach */}
                         <div>
@@ -676,7 +1061,7 @@ export function ScheduleEventDialog({
                                 <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400">
                                     담당 코치 <span className="text-red-500">*</span>
                                 </label>
-                                {eventType === "analysis" ? (
+                                {dialogMode === "booking" && eventType === "analysis" ? (
                                     <span className="text-[11px] font-semibold text-orange-600 dark:text-orange-400">분석 전담 감독</span>
                                 ) : currentUserBranch && currentRole === "athlete" ? (
                                     <span className="text-[11px] font-medium text-zinc-400">{currentUserBranch} 코치진</span>
@@ -721,6 +1106,7 @@ export function ScheduleEventDialog({
                         </div>
 
                         {/* 3. Participants */}
+                        {dialogMode === "booking" && (
                         <div>
                             <div className="flex items-center justify-between mb-2">
                                 <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400">
@@ -764,6 +1150,7 @@ export function ScheduleEventDialog({
                                 />
                             )}
                         </div>
+                        )}
 
                         {/* 4. Date */}
                         <div>
@@ -782,9 +1169,39 @@ export function ScheduleEventDialog({
                         <div>
                             <div className="flex items-center justify-between mb-2">
                                 <label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-                                    시간 <span className="text-red-500">*</span>
+                                    {dialogMode === "blockout" ? "휴무 시간" : "시간"} <span className="text-red-500">*</span>
                                 </label>
-                                {canUseCustomTime && (
+                                {dialogMode === "blockout" ? (
+                                    <div className="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            disabled={isBlockoutBusy || !cleanSelectedCoach}
+                                            onClick={handleToggleAllDayBlockout}
+                                            className={cn(
+                                                "px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-50",
+                                                isAllDayBlocked
+                                                    ? "bg-brand-navy text-white border-brand-navy shadow-xs"
+                                                    : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                                            )}
+                                        >
+                                            전체 휴무
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={isBlockoutBusy || !cleanSelectedCoach}
+                                            onClick={handleToggleRecurringBlockout}
+                                            title="매주 해당 요일 전체 휴무"
+                                            className={cn(
+                                                "px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-50",
+                                                hasRecurringForDay
+                                                    ? "bg-amber-600 text-white border-amber-600 shadow-xs"
+                                                    : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                                            )}
+                                        >
+                                            반복
+                                        </button>
+                                    </div>
+                                ) : canUseCustomTime && (
                                     <div className="flex items-center gap-2">
                                         {!useCustomTime && (
                                             <span className="text-[11px] text-zinc-400 hidden sm:inline">
@@ -824,7 +1241,7 @@ export function ScheduleEventDialog({
                                 )}
                             </div>
 
-                            {canUseCustomTime && useCustomTime ? (
+                            {dialogMode === "booking" && canUseCustomTime && useCustomTime ? (
                                 (() => {
                                     const CUSTOM_HOURS = Array.from({ length: 18 }, (_, i) => String(i + 6).padStart(2, "0"));
                                     const CUSTOM_MINUTES = ["00", "15", "30", "45"];
@@ -929,30 +1346,43 @@ export function ScheduleEventDialog({
                                     activeTimeSlots.length <= 7 ? "grid-cols-4 sm:grid-cols-7" : "grid-cols-4 sm:grid-cols-6"
                                 )}>
                                     {activeTimeSlots.map((slot) => {
-                                        const selected = Boolean(
+                                        const isBlocked = blockedSlots.includes(slot.start);
+                                        const isOccupied = occupiedSlots.includes(slot.start);
+                                        const isReserved = isOccupied && !isBlocked;
+                                        const selected = dialogMode === "booking" && Boolean(
                                             startSlot &&
                                             (endSlot
                                                 ? slot.start >= startSlot && slot.end <= endSlot
                                                 : slot.start === startSlot)
                                         );
-                                        const isOccupied = occupiedSlots.includes(slot.start);
-                                        const isAthleteBlocked = currentRole === "athlete" && isOccupied;
+                                        const isButtonDisabled =
+                                            dialogMode === "blockout"
+                                                ? isReserved || isBlockoutBusy
+                                                : currentRole === "athlete" && isOccupied;
 
                                         return (
                                             <button
                                                 key={slot.key}
                                                 type="button"
-                                                disabled={isAthleteBlocked}
-                                                onClick={() => !isAthleteBlocked && handleSlotClick(slot)}
-                                                title={isOccupied ? "해당 시간에 코치의 일정이 이미 등록되어 있습니다." : ""}
+                                                disabled={isButtonDisabled}
+                                                onClick={() => !isButtonDisabled && handleSlotClick(slot)}
+                                                title={
+                                                    isBlocked
+                                                        ? (dialogMode === "blockout" ? "클릭하여 휴무 해제" : canUseCustomTime ? "클릭하여 휴무 해제" : "해당 시간은 코치 휴무입니다.")
+                                                        : isReserved
+                                                        ? "해당 시간에 코치의 일정이 이미 등록되어 있습니다."
+                                                        : dialogMode === "blockout"
+                                                        ? "클릭하여 휴무 설정"
+                                                        : ""
+                                                }
                                                 className={cn(
                                                     "h-[42px] rounded-xl text-sm font-semibold transition-all text-center border shadow-sm relative flex flex-col items-center justify-center overflow-hidden",
                                                     isOccupied
                                                         ? "bg-zinc-100 dark:bg-zinc-800/60 border-zinc-200 dark:border-zinc-800 text-zinc-400 dark:text-zinc-500" +
-                                                          (isAthleteBlocked ? " cursor-not-allowed opacity-75" : " hover:border-zinc-300 dark:hover:border-zinc-700")
+                                                          (isButtonDisabled ? " cursor-not-allowed opacity-75" : " cursor-pointer hover:border-zinc-400 dark:hover:border-zinc-600")
                                                         : selected
                                                         ? "bg-brand-navy border-brand-navy text-white font-bold scale-[1.02] shadow"
-                                                        : "border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:border-zinc-400 text-zinc-700 dark:text-zinc-200"
+                                                        : "border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:border-zinc-400 text-zinc-700 dark:text-zinc-200 cursor-pointer"
                                                 )}
                                             >
                                                 {/* Diagonal Slash Line when occupied */}
@@ -981,13 +1411,13 @@ export function ScheduleEventDialog({
                                                 </span>
                                                 {isOccupied && (
                                                     <span className="relative z-10 text-[9px] font-medium text-zinc-400 dark:text-zinc-500 leading-none mt-0.5">
-                                                        (예약됨)
+                                                        {isBlocked ? "(휴무)" : "(예약됨)"}
                                                     </span>
                                                 )}
                                             </button>
                                         );
                                     })}
-                                    {eventType === "other" && (
+                                    {dialogMode === "booking" && eventType === "other" && (
                                         <button
                                             type="button"
                                             onClick={() => {
@@ -1011,12 +1441,21 @@ export function ScheduleEventDialog({
                             )}
 
                             <div className="flex items-center justify-between text-xs text-zinc-400 pt-1 border-t border-zinc-100 dark:border-zinc-800">
-                                <span>선택: <strong className="text-zinc-700 dark:text-zinc-200">{timeLabel}</strong></span>
+                                {dialogMode === "blockout" ? (
+                                    <span>
+                                        시간을 클릭하면 즉시 휴무로 설정되거나 해제됩니다.
+                                        {hasRecurringForDay && (
+                                            <strong className="ml-1.5 text-amber-600 dark:text-amber-400">(매주 반복 휴무 적용 중)</strong>
+                                        )}
+                                    </span>
+                                ) : (
+                                    <span>선택: <strong className="text-zinc-700 dark:text-zinc-200">{timeLabel}</strong></span>
+                                )}
                             </div>
                         </div>
 
                         {/* 6. Selected athlete upcoming schedules (for analysis type) */}
-                        {eventType === "analysis" && participants.length > 0 && (
+                        {dialogMode === "booking" && eventType === "analysis" && participants.length > 0 && (
                             <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-800/40 p-3.5 space-y-2">
                                 <div className="flex items-center justify-between">
                                     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-200">
