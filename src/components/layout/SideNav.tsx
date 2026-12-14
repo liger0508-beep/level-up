@@ -104,6 +104,7 @@ const menuItems = [
             { key: "course-management", title: "골프IQ", href: "/course-management" },
             { key: "course-info", title: "코스 정보", href: "/course-info" },
             { key: "reports", title: "선수 레포트", href: "/operations/reports" },
+            { key: "regular-feedback", title: "정기 피드백", href: "/regular-feedback" },
             { key: "coach-selection", title: "담임 코치 선택", href: "/coach-selection" },
             { key: "my-qr", title: "스마트 패스", href: "/my-qr" },
         ],
@@ -415,7 +416,7 @@ export function SideNav() {
             return false;
         }
 
-        if (sub.key === "schedule-manage" && (userRole === "athlete" || userRole === "parent")) {
+        if ((sub.key === "schedule-manage" || sub.key === "regular-feedback") && (userRole === "athlete" || userRole === "parent")) {
             return false;
         }
 

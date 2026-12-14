@@ -21,6 +21,7 @@ import {
     fetchEffectiveMonthlyAssignments,
     ensureMonthMaterialized,
 } from "@/lib/assignment-sync";
+import { isTrainerName } from "@/lib/regular-feedback";
 import { format, addMonths, getDate, startOfMonth, lastDayOfMonth } from "date-fns";
 import { ko } from "date-fns/locale";
 
@@ -52,6 +53,8 @@ export default function AssignedAthletesPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [selectedMonth, setSelectedMonth] = useState(format(new Date(), "yyyy-MM"));
     const [branchFilter, setBranchFilter] = useState("all");
+    const [staffFilter, setStaffFilter] = useState<"all" | "coach" | "trainer">("all");
+    const [trainerAssignments, setTrainerAssignments] = useState<{ athlete_id: string; trainer_id: string; month: string; branch: string }[]>([]);
     const [searchQuery, setSearchQuery] = useState("");
 
     // Date logic
@@ -110,8 +113,40 @@ export default function AssignedAthletesPage() {
     }, [selectedMonth]);
 
     const fetchAssignments = async (month: string) => {
-        const { rows } = await fetchEffectiveMonthlyAssignments(supabase, month, true);
+        const [{ rows }, tRes] = await Promise.all([
+            fetchEffectiveMonthlyAssignments(supabase, month, true),
+            fetch(`/api/admin/trainer-assignments?month=${encodeURIComponent(month)}`, { cache: "no-store" })
+                .then((r) => r.json())
+                .catch(() => ({ assignments: [] })),
+        ]);
         setAssignments(rows as any);
+        setTrainerAssignments(Array.isArray(tRes?.assignments) ? tRes.assignments : []);
+    };
+
+    const handleAdminAssignTrainer = async (athlete: User, trainerId: string) => {
+        if (!user || !['admin', 'head_coach', 'office', 'headquarter'].includes(user.role)) return;
+        try {
+            const res = await fetch('/api/admin/trainer-assignments', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    athleteId: athlete.id,
+                    trainerId,
+                    month: selectedMonth,
+                    branch: athlete.branch || '전체',
+                }),
+            });
+            const json = await res.json();
+            if (!res.ok) {
+                alert(json.error || '트레이너 지정에 실패했습니다.');
+                return;
+            }
+            if (Array.isArray(json.assignments)) {
+                setTrainerAssignments(json.assignments);
+            }
+        } catch (err: any) {
+            alert(`트레이너 지정 실패: ${err.message}`);
+        }
     };
 
     const handleSelectCoach = async (coachId: string) => {
@@ -255,24 +290,55 @@ export default function AssignedAthletesPage() {
         return assignments.find(a => a.athlete_id === user.id && a.month === currentMonth)?.coach;
     }, [assignments, user]);
 
+    const lessonCoaches = useMemo(
+        () => coaches.filter((c) => !isTrainerName(c.name)),
+        [coaches]
+    );
+    const trainers = useMemo(
+        () => coaches.filter((c) => isTrainerName(c.name)),
+        [coaches]
+    );
+
     const coachStats = useMemo(() => {
-        const stats: Record<string, { name: string; count: number; branch: string; athleteNames: string[] }> = {};
-        
-        // Initialize with all visible coaches if needed, or just those with assignments
-        filteredAssignments.forEach(a => {
-            if (a.coach_id && a.coach) {
-                if (!stats[a.coach_id]) {
-                    stats[a.coach_id] = { name: a.coach.name, count: 0, branch: a.coach.branch, athleteNames: [] };
+        const stats: Record<string, { id: string; name: string; staffType: "coach" | "trainer"; count: number; branch: string; athleteNames: string[] }> = {};
+
+        if (staffFilter === "all" || staffFilter === "coach") {
+            filteredAssignments.forEach((a) => {
+                if (a.coach_id && a.coach && !isTrainerName(a.coach.name)) {
+                    const key = `coach_${a.coach_id}`;
+                    if (!stats[key]) {
+                        stats[key] = { id: key, name: a.coach.name, staffType: "coach", count: 0, branch: a.coach.branch, athleteNames: [] };
+                    }
+                    stats[key].count++;
+                    if (a.athlete?.name) {
+                        stats[key].athleteNames.push(a.athlete.name);
+                    }
                 }
-                stats[a.coach_id].count++;
-                if (a.athlete?.name) {
-                    stats[a.coach_id].athleteNames.push(a.athlete.name);
+            });
+        }
+
+        if (staffFilter === "all" || staffFilter === "trainer") {
+            const athleteMap = new Map(athletes.map((a) => [a.id, a]));
+            const trainerMap = new Map(trainers.map((t) => [t.id, t]));
+            trainerAssignments.forEach((ta) => {
+                const ath = athleteMap.get(ta.athlete_id);
+                const tr = trainerMap.get(ta.trainer_id);
+                if (!tr || !ath) return;
+                const matchesBranch = branchFilter === "all" || ath.branch === branchFilter;
+                const matchesSearch = !searchQuery || ath.name.includes(searchQuery) || tr.name.includes(searchQuery);
+                if (!matchesBranch || !matchesSearch) return;
+
+                const key = `trainer_${tr.id}`;
+                if (!stats[key]) {
+                    stats[key] = { id: key, name: tr.name, staffType: "trainer", count: 0, branch: tr.branch, athleteNames: [] };
                 }
-            }
-        });
-        
+                stats[key].count++;
+                stats[key].athleteNames.push(ath.name);
+            });
+        }
+
         return Object.values(stats).sort((a, b) => b.count - a.count);
-    }, [filteredAssignments]);
+    }, [filteredAssignments, staffFilter, athletes, trainers, trainerAssignments, branchFilter, searchQuery]);
 
     // Render for Athlete
     const renderAthleteView = () => {
@@ -374,7 +440,9 @@ export default function AssignedAthletesPage() {
             <div className="space-y-6">
                 {/* Coach Assignment Stats */}
                 <div className="space-y-4 mb-8">
-                    <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 px-1">코치별 담당 인원 현황</h3>
+                    <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 px-1">
+                        {staffFilter === "trainer" ? "트레이너별 담당 인원 현황" : staffFilter === "coach" ? "레슨코치별 담당 인원 현황" : "코치 · 트레이너별 담당 인원 현황"}
+                    </h3>
                     <div className="flex flex-col gap-3">
                         {coachStats.length > 0 ? (
                             coachStats.map(stat => {
@@ -385,10 +453,19 @@ export default function AssignedAthletesPage() {
                                 }
 
                                 return (
-                                    <div key={stat.name} className="flex items-center justify-between p-5 px-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-sm">
+                                    <div key={stat.id} className="flex items-center justify-between p-5 px-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-sm">
                                         <div className="flex flex-col min-w-0 pr-4 flex-1">
-                                            <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mb-1.5">
-                                                {stat.name} <span className="text-xs font-medium text-zinc-400">({stat.branch})</span>
+                                            <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100 mb-1.5 flex items-center gap-2 flex-wrap">
+                                                <span>{stat.name}</span>
+                                                <span className={cn(
+                                                    "text-[10px] font-bold px-2 py-0.5 rounded-full",
+                                                    stat.staffType === "trainer"
+                                                        ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
+                                                        : "bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300"
+                                                )}>
+                                                    {stat.staffType === "trainer" ? "트레이너" : "레슨코치"}
+                                                </span>
+                                                <span className="text-xs font-medium text-zinc-400">({stat.branch})</span>
                                             </p>
                                             <div className="flex flex-col min-h-[3.75rem] justify-start gap-0.5">
                                                 {athleteChunks.length > 0 ? (
@@ -423,7 +500,12 @@ export default function AssignedAthletesPage() {
                             <thead>
                                 <tr className="bg-zinc-50 dark:bg-zinc-800/50 border-b border-zinc-100 dark:border-zinc-800">
                                     <th className="px-4 py-4 text-[11px] font-bold text-zinc-400 uppercase tracking-wider">선수</th>
-                                    <th className="px-4 py-4 text-[11px] font-bold text-zinc-400 uppercase tracking-wider">담임 코치</th>
+                                    {(staffFilter === "all" || staffFilter === "coach") && (
+                                        <th className="px-4 py-4 text-[11px] font-bold text-zinc-400 uppercase tracking-wider">담임 코치</th>
+                                    )}
+                                    {(staffFilter === "all" || staffFilter === "trainer") && (
+                                        <th className="px-4 py-4 text-[11px] font-bold text-zinc-400 uppercase tracking-wider">트레이너</th>
+                                    )}
                                     <th className="px-4 py-4 text-[11px] font-bold text-zinc-400 uppercase tracking-wider">지점</th>
                                 </tr>
                             </thead>
@@ -431,34 +513,59 @@ export default function AssignedAthletesPage() {
                                 {filteredAthletesList.length > 0 ? (
                                     filteredAthletesList.map(athlete => {
                                         const assignment = assignments.find(a => a.athlete_id === athlete.id);
-                                        const assignedCoach = assignment?.coach;
+                                        const assignedCoach = assignment?.coach && !isTrainerName(assignment.coach.name) ? assignment.coach : null;
+                                        const trainerAssign = trainerAssignments.find(t => t.athlete_id === athlete.id);
+                                        const assignedTrainer = trainerAssign ? trainers.find(t => t.id === trainerAssign.trainer_id) : null;
+                                        const canEditAssign = user?.role === 'admin' || user?.role === 'head_coach' || user?.role === 'office' || user?.role === 'headquarter';
 
                                         return (
                                             <tr key={athlete.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/30 transition-colors">
                                                 <td className="px-4 py-3">
                                                     <span className="text-sm font-black text-zinc-900 dark:text-zinc-100">{athlete.name}</span>
                                                 </td>
-                                                <td className="px-4 py-3">
-                                                    {user?.role === 'admin' || user?.role === 'head_coach' || user?.role === 'office' || user?.role === 'headquarter' ? (
-                                                        <select
-                                                            value={assignedCoach?.id || ""}
-                                                            onChange={(e) => handleAdminAssignCoach(athlete, e.target.value)}
-                                                            className="text-sm font-bold text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-brand-navy/20 w-full max-w-[120px]"
-                                                        >
-                                                            <option value="">미지정</option>
-                                                            {coaches
-                                                                .filter(c => c.branch === athlete.branch || user?.role === 'office' || user?.role === 'headquarter' || c.role === 'office' || c.role === 'headquarter')
-                                                                .map(c => (
-                                                                    <option key={c.id} value={c.id}>{c.name}</option>
-                                                                ))
-                                                            }
-                                                        </select>
-                                                    ) : (
-                                                        <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
-                                                            {assignedCoach ? assignedCoach.name : "미지정"}
-                                                        </span>
-                                                    )}
-                                                </td>
+                                                {(staffFilter === "all" || staffFilter === "coach") && (
+                                                    <td className="px-4 py-3">
+                                                        {canEditAssign ? (
+                                                            <select
+                                                                value={assignedCoach?.id || ""}
+                                                                onChange={(e) => handleAdminAssignCoach(athlete, e.target.value)}
+                                                                className="text-sm font-bold text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-brand-navy/20 w-full max-w-[120px]"
+                                                            >
+                                                                <option value="">미지정</option>
+                                                                {lessonCoaches
+                                                                    .filter(c => c.branch === athlete.branch || user?.role === 'office' || user?.role === 'headquarter' || c.role === 'office' || c.role === 'headquarter')
+                                                                    .map(c => (
+                                                                        <option key={c.id} value={c.id}>{c.name}</option>
+                                                                    ))
+                                                                }
+                                                            </select>
+                                                        ) : (
+                                                            <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
+                                                                {assignedCoach ? assignedCoach.name : "미지정"}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                )}
+                                                {(staffFilter === "all" || staffFilter === "trainer") && (
+                                                    <td className="px-4 py-3">
+                                                        {canEditAssign ? (
+                                                            <select
+                                                                value={assignedTrainer?.id || ""}
+                                                                onChange={(e) => handleAdminAssignTrainer(athlete, e.target.value)}
+                                                                className="text-sm font-bold text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-brand-navy/20 w-full max-w-[120px]"
+                                                            >
+                                                                <option value="">미지정</option>
+                                                                {trainers.map(t => (
+                                                                    <option key={t.id} value={t.id}>{t.name}</option>
+                                                                ))}
+                                                            </select>
+                                                        ) : (
+                                                            <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
+                                                                {assignedTrainer ? assignedTrainer.name : "미지정"}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                )}
                                                 <td className="px-4 py-3">
                                                     <span className="text-[11px] text-zinc-500 whitespace-nowrap">{athlete.branch}</span>
                                                 </td>
@@ -467,7 +574,7 @@ export default function AssignedAthletesPage() {
                                     })
                                 ) : (
                                     <tr>
-                                        <td colSpan={3} className="px-6 py-16 text-center text-zinc-400 text-sm">
+                                        <td colSpan={staffFilter === "all" ? 4 : 3} className="px-6 py-16 text-center text-zinc-400 text-sm">
                                             선수 데이터가 없습니다.
                                         </td>
                                     </tr>
@@ -557,13 +664,35 @@ export default function AssignedAthletesPage() {
                                             key={b}
                                             onClick={() => setBranchFilter(b)}
                                             className={cn(
-                                                "whitespace-nowrap px-6 py-2.5 rounded-full text-sm font-black transition-all duration-200 border",
+                                                "whitespace-nowrap w-[112px] py-2.5 rounded-full text-sm font-black transition-all duration-200 border text-center",
                                                 branchFilter === b
                                                     ? "bg-brand-navy text-white shadow-md border-brand-navy scale-105"
                                                     : "bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 hover:border-zinc-300"
                                             )}
                                         >
-                                            {b === "all" ? "전체 지점" : b}
+                                            {b === "all" ? "전체" : b}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <div className="flex flex-wrap gap-2 pt-1">
+                                    {([
+                                        { value: "all", label: "전체" },
+                                        { value: "coach", label: "레슨코치" },
+                                        { value: "trainer", label: "트레이너" },
+                                    ] as const).map(tab => (
+                                        <button
+                                            key={tab.value}
+                                            type="button"
+                                            onClick={() => setStaffFilter(tab.value)}
+                                            className={cn(
+                                                "whitespace-nowrap w-[112px] py-2 rounded-full text-xs sm:text-sm font-black transition-all duration-200 border text-center cursor-pointer",
+                                                staffFilter === tab.value
+                                                    ? "bg-brand-navy text-white shadow-md border-brand-navy scale-105"
+                                                    : "bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 hover:border-zinc-300"
+                                            )}
+                                        >
+                                            {tab.label}
                                         </button>
                                     ))}
                                 </div>
