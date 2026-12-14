@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { calculateScorecardAnalysis, HoleAnalysis } from "@/lib/score-calculations";
+import { calculateScorecardAnalysis, calculateAnalysisFromHoles, HoleAnalysis } from "@/lib/score-calculations";
 import { fetchComments, saveComment, updateComment, deleteComment, AnalysisComment } from "@/lib/analysis-sync";
 import {
     ChevronLeft,
@@ -349,24 +349,41 @@ export default function ScoreDetailPage() {
             const id = (Array.isArray(params.id) ? params.id[0] : params.id) as string;
             const supabase = createClient();
 
-            const { data: sc } = await supabase
-                .from("scorecards")
-                .select(`
-                    id, round_date, course_name, total_score, distance_unit, athlete_id, coach_id, tournament_id,
-                    athlete:users!scorecards_athlete_id_fkey(name),
-                    coach:users!scorecards_coach_id_fkey(name),
-                    holes:scorecard_holes(
-                        hole_number, par, score,
-                        shots:scorecard_shots(*)
-                    )
-                `)
-                .eq("id", id)
-                .single();
+            let sc: any = null;
+            try {
+                const res = await fetch(`/api/scores/${encodeURIComponent(id)}`, { cache: "no-store" });
+                if (res.ok) {
+                    const json = await res.json();
+                    sc = json?.scorecard || null;
+                }
+            } catch {
+                // fallback to direct supabase query below
+            }
+
+            if (!sc) {
+                const { data: directSc } = await supabase
+                    .from("scorecards")
+                    .select(`
+                        id, round_date, course_name, total_score, distance_unit, athlete_id, coach_id, tournament_id,
+                        athlete:users!scorecards_athlete_id_fkey(name),
+                        coach:users!scorecards_coach_id_fkey(name),
+                        holes:scorecard_holes(
+                            hole_number, par, score,
+                            shots:scorecard_shots(*)
+                        )
+                    `)
+                    .eq("id", id)
+                    .single();
+                sc = directSc;
+            }
 
             if (sc) {
                 setScorecard(sc);
                 try {
-                    const result = await calculateScorecardAnalysis(id as string);
+                    const sortedHoles = ((sc.holes as any[]) || [])
+                        .filter((h: any) => h.score !== -1)
+                        .sort((a: any, b: any) => a.hole_number - b.hole_number);
+                    const result = await calculateAnalysisFromHoles(sortedHoles);
                     setAnalysis(result);
 
                     const totalPoint = result.reduce((sum, h) => sum + h.totalSG, 0);

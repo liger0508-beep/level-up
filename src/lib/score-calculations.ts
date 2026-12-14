@@ -77,7 +77,7 @@ export async function calculateScorecardAnalysis(scorecardId: string): Promise<H
     const supabase = createClient();
 
     // 1. Fetch scorecard, holes, and shots
-    const { data: scorecard, error } = await supabase
+    let { data: scorecard, error } = await supabase
         .from('scorecards')
         .select(`
             id,
@@ -88,6 +88,24 @@ export async function calculateScorecardAnalysis(scorecardId: string): Promise<H
         `)
         .eq('id', scorecardId)
         .single();
+
+    const hasPlayedHoles = Array.isArray(scorecard?.holes) && scorecard.holes.some((h: any) => h.score > 0);
+    const hasAnyShots = Array.isArray(scorecard?.holes) && scorecard.holes.some((h: any) => Array.isArray(h.shots) && h.shots.length > 0);
+
+    if (typeof window !== 'undefined' && (error || !scorecard || (hasPlayedHoles && !hasAnyShots))) {
+        try {
+            const res = await fetch(`/api/scores/${encodeURIComponent(scorecardId)}`, { cache: 'no-store' });
+            if (res.ok) {
+                const json = await res.json();
+                if (json?.scorecard) {
+                    scorecard = json.scorecard;
+                    error = null;
+                }
+            }
+        } catch {
+            // fallback to original result
+        }
+    }
 
     if (error || !scorecard) {
         console.warn('Scorecard not found or error:', error?.message);
