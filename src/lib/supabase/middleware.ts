@@ -32,9 +32,33 @@ export async function updateSession(request: NextRequest) {
         }
     )
 
-    const {
-        data: { user },
-    } = await supabase.auth.getUser()
+    let user = null;
+    let shouldClearAuthCookies = false;
+
+    try {
+        const {
+            data,
+            error,
+        } = await supabase.auth.getUser();
+        user = data?.user ?? null;
+        if (error && (error.code === 'refresh_token_not_found' || error.message?.includes('Refresh Token'))) {
+            shouldClearAuthCookies = true;
+        }
+    } catch (err: any) {
+        if (err?.code === 'refresh_token_not_found' || err?.message?.includes('Refresh Token')) {
+            shouldClearAuthCookies = true;
+        }
+    }
+
+    const clearSbCookies = (res: NextResponse) => {
+        if (!shouldClearAuthCookies) return res;
+        request.cookies.getAll().forEach(({ name }) => {
+            if (name.startsWith('sb-')) {
+                res.cookies.delete(name);
+            }
+        });
+        return res;
+    };
 
     // Route Protection
     if (!user && 
@@ -57,7 +81,7 @@ export async function updateSession(request: NextRequest) {
         !request.nextUrl.pathname.startsWith('/api/debug-records')) {
         const url = request.nextUrl.clone()
         url.pathname = '/login'
-        return NextResponse.redirect(url)
+        return clearSbCookies(NextResponse.redirect(url))
     }
 
     if (user && (request.nextUrl.pathname.startsWith('/login') || request.nextUrl.pathname.startsWith('/signup'))) {
@@ -66,5 +90,5 @@ export async function updateSession(request: NextRequest) {
         return NextResponse.redirect(url)
     }
 
-    return supabaseResponse
+    return clearSbCookies(supabaseResponse)
 }
