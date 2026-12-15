@@ -223,30 +223,6 @@ export default function ConsultationsPage() {
                         );
                     })}
                 </div>
-
-                {/* Part Filter */}
-                <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
-                    {[
-                        { key: "all" as const, label: "전체 양식" },
-                        { key: "initial" as const, label: "초기" },
-                        { key: "parent" as const, label: "학부모" },
-                        { key: "regular" as const, label: "정기" },
-                        { key: "general" as const, label: "일반" },
-                    ].map(({ key, label }) => (
-                        <button
-                            key={key}
-                            onClick={() => setPartFilter(key)}
-                            className={cn(
-                                "whitespace-nowrap shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-all border",
-                                partFilter === key
-                                    ? "bg-zinc-800 dark:bg-zinc-100 text-white dark:text-zinc-900 border-transparent"
-                                    : "bg-white dark:bg-zinc-900 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:border-zinc-400"
-                            )}
-                        >
-                            {label}
-                        </button>
-                    ))}
-                </div>
             </div>
 
             {/* ── Recent Consultations (Top Carousel) ── */}

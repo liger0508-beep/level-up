@@ -38,6 +38,9 @@ export interface ConsultationStructuredData {
     targetMonth?: string; // YYYY-MM
     answers: Record<string, string>;
     generalNote?: string;
+    audioUrl?: string;
+    audioFileName?: string;
+    audioSummary?: string;
     submittedByUserId?: string;
 }
 
@@ -308,32 +311,32 @@ export const CONSULTATION_TEMPLATES: Record<
     parent_1st: {
         category: "parent_1st",
         mainPart: "parent",
-        title: "학부모 1차 상담 (월 초 — 현재 상태 공유와 의견 수렴)",
+        title: "학부모 1차 상담 (현재 상태 공유와 의견 수렴)",
         shortLabel: "학부모 1차",
-        description: "월 초 진행: 최근 경기력·훈련 전달, 생활·심리 확인, 학부모 걱정·요청사항 수렴",
+        description: "최근 레슨/훈련 내용 공유, 아카데미 적응·훈련태도 공유, 학부모 요청사항",
         sections: [
             {
                 id: "p1_sec_1",
-                title: "월 초 — 현재 상태 공유와 의견 수렴",
+                title: "현재 상태 공유와 의견 수렴",
                 questions: [
                     {
                         id: "p1_q1",
                         number: 1,
-                        question: "최근 경기력과 훈련 진행 상황 전달",
+                        question: "최근 레슨/훈련 내용 공유",
                         placeholder: "최근 레슨/훈련 참여도, 기술적 진척, 시합/라운드 내용을 정리하세요.",
                         rows: 3,
                     },
                     {
                         id: "p1_q2",
                         number: 2,
-                        question: "선수의 생활 및 심리 상태 확인",
+                        question: "최근 아카데미에서 선수 적응, 훈련태도 공유",
                         placeholder: "가정에서의 컨디션, 수면/식사, 스트레스 및 골프 흥미도 확인 내용",
                         rows: 3,
                     },
                     {
                         id: "p1_q3",
                         number: 3,
-                        question: "학부모의 걱정과 요청사항 수렴",
+                        question: "학부모 요청사항",
                         placeholder: "학부모님이 우려하는 점이나 코치에게 요청한 사항 (다음 2차 상담 시 자동 참조됩니다)",
                         rows: 3,
                     },
@@ -553,6 +556,12 @@ export function encodeConsultationContent(
                     );
                 }
             }
+        }
+
+        if (structured.audioSummary?.trim()) {
+            parts.push(
+                `<h3>상담 내용 요약</h3><p>${escapeHtml(structured.audioSummary.trim())}</p>`
+            );
         }
 
         if (structured.generalNote?.trim()) {

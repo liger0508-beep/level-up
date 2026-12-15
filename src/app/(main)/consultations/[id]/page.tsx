@@ -13,7 +13,9 @@ import {
     Trash2,
     Download,
     Paperclip,
-    FileText
+    FileText,
+    Mic,
+    Sparkles,
 } from "lucide-react";
 import { Consultation, fetchConsultationById, deleteConsultation, CONSULTATION_TYPE_LABELS, CONSULTATION_TYPE_COLORS } from "@/lib/consultation-sync";
 import {
@@ -102,6 +104,9 @@ export default function ConsultationDetailPage() {
     const activeTemplate = cat !== "general" ? CONSULTATION_TEMPLATES[cat] : null;
     const answers = consultation.structuredData?.answers || {};
     const extraNote = consultation.structuredData?.generalNote;
+    const audioUrl = consultation.structuredData?.audioUrl;
+    const audioFileName = consultation.structuredData?.audioFileName;
+    const audioSummary = consultation.structuredData?.audioSummary;
 
     return (
         <div className="min-h-screen bg-white dark:bg-zinc-950 pb-20">
@@ -239,6 +244,45 @@ export default function ConsultationDetailPage() {
                                 <h3 className="text-sm font-bold text-zinc-700 dark:text-zinc-300">추가 메모 / 특이사항</h3>
                                 <p className="text-sm text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap leading-relaxed">
                                     {extraNote}
+                                </p>
+                            </section>
+                        )}
+
+                        {audioUrl && (
+                            <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 sm:p-6 rounded-3xl shadow-sm space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h3 className="text-sm font-bold text-zinc-700 dark:text-zinc-200 flex items-center gap-2">
+                                        <Mic size={16} className="text-brand-navy dark:text-brand-navy-light" />
+                                        첨부 녹음파일
+                                    </h3>
+                                    <a
+                                        href={audioUrl}
+                                        download={audioFileName || "recording"}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand-navy dark:text-brand-navy-light hover:underline"
+                                    >
+                                        <Download size={13} />
+                                        다운로드
+                                    </a>
+                                </div>
+                                {audioFileName && (
+                                    <p className="text-xs text-zinc-600 dark:text-zinc-400 truncate">
+                                        {audioFileName}
+                                    </p>
+                                )}
+                                <audio controls src={audioUrl} className="w-full h-9" />
+                            </section>
+                        )}
+
+                        {audioSummary?.trim() && (
+                            <section className="bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/80 dark:border-indigo-800/50 p-5 sm:p-6 rounded-3xl shadow-sm space-y-2.5">
+                                <h3 className="text-sm font-bold text-indigo-900 dark:text-indigo-200 flex items-center gap-1.5">
+                                    <Sparkles size={15} className="text-indigo-600 dark:text-indigo-400" />
+                                    상담 내용 요약
+                                </h3>
+                                <p className="text-sm text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap leading-relaxed">
+                                    {audioSummary}
                                 </p>
                             </section>
                         )}

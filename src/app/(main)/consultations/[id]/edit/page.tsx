@@ -84,6 +84,9 @@ export default function EditConsultationPage() {
     const [targetMonth, setTargetMonth] = useState(() => format(new Date(), "yyyy-MM"));
     const [answers, setAnswers] = useState<Record<string, string>>({});
     const [generalNote, setGeneralNote] = useState("");
+    const [audioUrl, setAudioUrl] = useState("");
+    const [audioFileName, setAudioFileName] = useState("");
+    const [audioSummary, setAudioSummary] = useState("");
     const [isLegacyHtml, setIsLegacyHtml] = useState(false);
 
     // Fetch existing data
@@ -102,6 +105,9 @@ export default function EditConsultationPage() {
                         }
                         setAnswers(data.structuredData.answers || {});
                         setGeneralNote(data.structuredData.generalNote || (data.structuredData.category === "general" ? (data.displayContent || "") : ""));
+                        setAudioUrl(data.structuredData.audioUrl || "");
+                        setAudioFileName(data.structuredData.audioFileName || "");
+                        setAudioSummary(data.structuredData.audioSummary || "");
                         setIsLegacyHtml(false);
                     } else {
                         setCategory("general");
@@ -173,12 +179,13 @@ export default function EditConsultationPage() {
         const hasAnyAnswer = Object.values(answers).some((v) => v.trim().length > 0);
         const noteText = isLegacyHtml && category === "general" ? content : generalNote;
         const hasNote = noteText.trim().length > 0 && noteText !== "<p><br></p>";
+        const hasAudioOrSummary = audioUrl.trim().length > 0 || audioSummary.trim().length > 0;
 
         if (category === "general" && !hasNote) {
             alert("상담 내용을 입력해 주세요.");
             return;
         }
-        if (category !== "general" && !hasAnyAnswer && !hasNote) {
+        if (category !== "general" && !hasAnyAnswer && !hasNote && !hasAudioOrSummary) {
             alert("최소 1개 이상의 문항 또는 추가 메모를 입력해 주세요.");
             return;
         }
@@ -194,6 +201,9 @@ export default function EditConsultationPage() {
                         : undefined,
                 answers: category === "general" ? {} : answers,
                 generalNote: noteText.trim() || undefined,
+                audioUrl: audioUrl.trim() || undefined,
+                audioFileName: audioFileName.trim() || undefined,
+                audioSummary: audioSummary.trim() || undefined,
             };
             const encodedContent = encodeConsultationContent(structuredPayload, noteText);
 
@@ -302,6 +312,15 @@ export default function EditConsultationPage() {
                                             previousConsultations={previousConsultations}
                                             isImportant={isImportant}
                                             onIsImportantChange={setIsImportant}
+                                            athleteName={athleteName}
+                                            audioUrl={audioUrl}
+                                            audioFileName={audioFileName}
+                                            onAudioChange={(url, fileName) => {
+                                                setAudioUrl(url);
+                                                setAudioFileName(fileName);
+                                            }}
+                                            audioSummary={audioSummary}
+                                            onAudioSummaryChange={setAudioSummary}
                                         />
                                     )}
                                 </div>

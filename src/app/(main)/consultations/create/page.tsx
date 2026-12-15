@@ -49,10 +49,13 @@ function CreateConsultationContent() {
 
     // Consultation State
     const [athleteName, setAthleteName] = useState("");
-    const [category, setCategory] = useState<ConsultationCategory>("initial");
+    const [category, setCategory] = useState<ConsultationCategory>("parent_1st");
     const [targetMonth, setTargetMonth] = useState(() => format(new Date(), "yyyy-MM"));
     const [answers, setAnswers] = useState<Record<string, string>>({});
     const [generalNote, setGeneralNote] = useState("");
+    const [audioUrl, setAudioUrl] = useState("");
+    const [audioFileName, setAudioFileName] = useState("");
+    const [audioSummary, setAudioSummary] = useState("");
     const [isImportant, setIsImportant] = useState(false);
 
     // Initialize from searchParams and sessionStorage
@@ -156,12 +159,13 @@ function CreateConsultationContent() {
 
         const hasAnyAnswer = Object.values(answers).some((v) => v.trim().length > 0);
         const hasNote = generalNote.trim().length > 0 && generalNote !== "<p><br></p>";
+        const hasAudioOrSummary = audioUrl.trim().length > 0 || audioSummary.trim().length > 0;
 
         if (category === "general" && !hasNote) {
             alert("상담 내용을 입력해 주세요.");
             return;
         }
-        if (category !== "general" && !hasAnyAnswer && !hasNote) {
+        if (category !== "general" && !hasAnyAnswer && !hasNote && !hasAudioOrSummary) {
             alert("최소 1개 이상의 문항 또는 추가 메모를 입력해 주세요.");
             return;
         }
@@ -180,6 +184,9 @@ function CreateConsultationContent() {
                         : undefined,
                 answers: category === "general" ? {} : answers,
                 generalNote: generalNote.trim() || undefined,
+                audioUrl: audioUrl.trim() || undefined,
+                audioFileName: audioFileName.trim() || undefined,
+                audioSummary: audioSummary.trim() || undefined,
             };
             const encodedContent = encodeConsultationContent(structuredPayload, generalNote);
 
@@ -282,6 +289,15 @@ function CreateConsultationContent() {
                                     previousConsultations={previousConsultations}
                                     isImportant={isImportant}
                                     onIsImportantChange={setIsImportant}
+                                    athleteName={athleteName}
+                                    audioUrl={audioUrl}
+                                    audioFileName={audioFileName}
+                                    onAudioChange={(url, fileName) => {
+                                        setAudioUrl(url);
+                                        setAudioFileName(fileName);
+                                    }}
+                                    audioSummary={audioSummary}
+                                    onAudioSummaryChange={setAudioSummary}
                                 />
                             </div>
                         </section>
