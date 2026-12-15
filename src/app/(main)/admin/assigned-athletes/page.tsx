@@ -506,7 +506,6 @@ export default function AssignedAthletesPage() {
                                     {(staffFilter === "all" || staffFilter === "trainer") && (
                                         <th className="px-4 py-4 text-[11px] font-bold text-zinc-400 uppercase tracking-wider">트레이너</th>
                                     )}
-                                    <th className="px-4 py-4 text-[11px] font-bold text-zinc-400 uppercase tracking-wider">지점</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -566,15 +565,12 @@ export default function AssignedAthletesPage() {
                                                         )}
                                                     </td>
                                                 )}
-                                                <td className="px-4 py-3">
-                                                    <span className="text-[11px] text-zinc-500 whitespace-nowrap">{athlete.branch}</span>
-                                                </td>
                                             </tr>
                                         );
                                     })
                                 ) : (
                                     <tr>
-                                        <td colSpan={staffFilter === "all" ? 4 : 3} className="px-6 py-16 text-center text-zinc-400 text-sm">
+                                        <td colSpan={staffFilter === "all" ? 3 : 2} className="px-6 py-16 text-center text-zinc-400 text-sm">
                                             선수 데이터가 없습니다.
                                         </td>
                                     </tr>
@@ -658,13 +654,13 @@ export default function AssignedAthletesPage() {
                                     <Filter size={14} className="text-zinc-400" />
                                     <span className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">지점 필터</span>
                                 </div>
-                                <div className="flex flex-wrap gap-2">
+                                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 px-0.5">
                                     {["all", "조이마루점", "구미점"].map(b => (
                                         <button
                                             key={b}
                                             onClick={() => setBranchFilter(b)}
                                             className={cn(
-                                                "whitespace-nowrap w-[112px] py-2.5 rounded-full text-sm font-black transition-all duration-200 border text-center",
+                                                "shrink-0 whitespace-nowrap w-[112px] py-2.5 rounded-full text-sm font-black transition-all duration-200 border text-center",
                                                 branchFilter === b
                                                     ? "bg-brand-navy text-white shadow-md border-brand-navy scale-105"
                                                     : "bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 hover:border-zinc-300"
@@ -675,7 +671,7 @@ export default function AssignedAthletesPage() {
                                     ))}
                                 </div>
 
-                                <div className="flex flex-wrap gap-2 pt-1">
+                                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 px-0.5">
                                     {([
                                         { value: "all", label: "전체" },
                                         { value: "coach", label: "레슨코치" },
@@ -686,7 +682,7 @@ export default function AssignedAthletesPage() {
                                             type="button"
                                             onClick={() => setStaffFilter(tab.value)}
                                             className={cn(
-                                                "whitespace-nowrap w-[112px] py-2 rounded-full text-xs sm:text-sm font-black transition-all duration-200 border text-center cursor-pointer",
+                                                "shrink-0 whitespace-nowrap w-[112px] py-2 rounded-full text-xs sm:text-sm font-black transition-all duration-200 border text-center cursor-pointer",
                                                 staffFilter === tab.value
                                                     ? "bg-brand-navy text-white shadow-md border-brand-navy scale-105"
                                                     : "bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 hover:border-zinc-300"
