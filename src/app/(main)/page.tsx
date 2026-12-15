@@ -396,7 +396,7 @@ export default function Home() {
           canLoadFeedback: profile.role !== "athlete" && profile.role !== "parent",
           limitPerTable: 10,
         });
-        setRecentActivities(fetchedActivities.slice(0, 5));
+        setRecentActivities(fetchedActivities.slice(0, 3));
 
       } catch (error) {
         console.error("Home initialization failed:", error);
