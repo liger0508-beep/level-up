@@ -12,6 +12,7 @@ import {
     endOfWeek,
     startOfMonth,
     endOfMonth,
+    startOfDay,
     isSameDay,
     isSameMonth,
     eachDayOfInterval,
@@ -133,13 +134,18 @@ export function ScheduleCalendar({ events, onSelectEvent, onSelectSlot, onAddEve
     // Grouping logic for coach view
     const displayEvents = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
-        const rawEvents = getEventsForDay(selectedDate).filter((e) => {
-            if (!q) return true;
-            const player = (e.participantName || "").toLowerCase();
-            const coach = (e.coachName === "성시우" ? "성시우 감독" : (e.coachName || "")).toLowerCase();
-            const title = (e.title || "").toLowerCase();
-            return player.includes(q) || coach.includes(q) || title.includes(q);
-        });
+        const tomorrowStart = addDays(startOfDay(new Date()), 1);
+        const rawEvents = q
+            ? filteredEvents
+                .filter((e) => {
+                    if (e.start < tomorrowStart) return false;
+                    const player = (e.participantName || "").toLowerCase();
+                    const coach = (e.coachName === "성시우" ? "성시우 감독" : (e.coachName || "")).toLowerCase();
+                    const title = (e.title || "").toLowerCase();
+                    return player.includes(q) || coach.includes(q) || title.includes(q);
+                })
+                .sort((a, b) => a.start.getTime() - b.start.getTime())
+            : getEventsForDay(selectedDate);
         if (currentRole !== "coach") return rawEvents.map(e => ({ ...e, groupCount: 1 }));
 
         const grouped: (ScheduleEvent & { groupCount: number })[] = [];
@@ -364,7 +370,9 @@ export function ScheduleCalendar({ events, onSelectEvent, onSelectSlot, onAddEve
                     <div className="mt-8">
                         <div className="mb-4 px-1 flex items-center justify-between gap-2">
                             <div className="flex items-baseline gap-2">
-                                <span className="font-bold text-lg text-zinc-900 dark:text-zinc-50">{format(selectedDate, "M월 d일 (EEE)", { locale: ko })} 일정</span>
+                                <span className="font-bold text-lg text-zinc-900 dark:text-zinc-50">
+                                    {searchQuery.trim() ? "오늘 이후 일정" : `${format(selectedDate, "M월 d일 (EEE)", { locale: ko })} 일정`}
+                                </span>
                                 <span className="text-xs text-zinc-400">{displayEvents.length}건</span>
                             </div>
 
@@ -413,7 +421,7 @@ export function ScheduleCalendar({ events, onSelectEvent, onSelectSlot, onAddEve
                                     {searchQuery.trim() ? "검색 결과가 없습니다." : "등록된 일정이 없습니다."}
                                 </div>
                             ) : (
-                                displayEvents.map((event) => renderEventCard(event, false))
+                                displayEvents.map((event) => renderEventCard(event, Boolean(searchQuery.trim())))
                             )}
                         </div>
                     </div>
