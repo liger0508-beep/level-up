@@ -257,7 +257,7 @@ function CreateConsultationContent() {
                 <form onSubmit={handleSubmit} className="space-y-6 pb-20">
                     {/* ── Desktop Row 1: Consultation Info ── */}
                     <div className="w-full mb-6">
-                        <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-sm flex flex-col">
+                        <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-3 py-4 sm:p-5 rounded-3xl shadow-sm flex flex-col">
                             <div className="space-y-6 flex-1">
                                 {/* Athlete Selection */}
                                 <div className="space-y-3">
@@ -305,7 +305,7 @@ function CreateConsultationContent() {
 
                     {/* ── Desktop Row 2: Previous Consultations ── */}
                     <div className="w-full mb-6">
-                        <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-sm flex flex-col">
+                        <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-3 py-4 sm:p-5 rounded-3xl shadow-sm flex flex-col">
                             <div className="flex items-center gap-2 mb-4 text-zinc-900 dark:text-zinc-50">
                                 <History size={18} className="text-brand-navy" />
                                 <h2 className="text-sm font-bold font-mono tracking-tighter uppercase">이전 상담내용</h2>

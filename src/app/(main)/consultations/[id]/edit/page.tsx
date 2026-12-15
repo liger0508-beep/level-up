@@ -252,7 +252,7 @@ export default function EditConsultationPage() {
 
                 <form onSubmit={handleSubmit} className="space-y-6 pb-20">
                     <div className="w-full mb-6">
-                        <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-3xl shadow-sm flex flex-col">
+                        <section className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-3 py-4 sm:p-5 rounded-3xl shadow-sm flex flex-col">
                                 <div className="space-y-6 flex-1">
                                     <div className="space-y-3">
                                         <label className="block text-sm font-bold text-zinc-700 dark:text-zinc-300 font-mono tracking-tighter uppercase flex items-center gap-2">

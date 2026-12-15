@@ -257,70 +257,7 @@ export function ConsultationTemplateForm({
                     })}
                 </div>
 
-                {(mainPart === "initial" || mainPart === "parent") && (
-                    <div className="grid grid-cols-3 gap-2.5">
-                        <div className="flex items-center justify-start gap-1.5">
-                            {mainPart === "initial" &&
-                                INITIAL_SUBTYPES.map((sub) => {
-                                    const isActive = category === sub.key;
-                                    return (
-                                        <button
-                                            key={sub.key}
-                                            type="button"
-                                            onClick={() => onCategoryChange(sub.key)}
-                                            className={cn(
-                                                "inline-flex items-center justify-center px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 whitespace-nowrap",
-                                                isActive
-                                                    ? "bg-brand-navy border-brand-navy text-white shadow-sm"
-                                                    : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-brand-navy/50"
-                                            )}
-                                        >
-                                            <span>{sub.label}</span>
-                                        </button>
-                                    );
-                                })}
-                        </div>
-                        <div className="flex items-center justify-center gap-1.5">
-                            {mainPart === "parent" &&
-                                PARENT_SUBTYPES.map((sub) => {
-                                    const isActive = category === sub.key;
-                                    return (
-                                        <button
-                                            key={sub.key}
-                                            type="button"
-                                            onClick={() => onCategoryChange(sub.key)}
-                                            className={cn(
-                                                "inline-flex items-center justify-center px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer shrink-0 whitespace-nowrap",
-                                                isActive
-                                                    ? "bg-brand-navy border-brand-navy text-white shadow-sm"
-                                                    : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-brand-navy/50"
-                                            )}
-                                        >
-                                            <span>{sub.label}</span>
-                                        </button>
-                                    );
-                                })}
-                        </div>
-                        <div />
-                    </div>
-                )}
             </div>
-
-            {/* 3. Target Month Selector */}
-            {showMonthPicker && (
-                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200/80 dark:border-zinc-800">
-                    <div className="flex items-center gap-2 text-xs font-bold text-zinc-600 dark:text-zinc-300">
-                        <Calendar size={14} className="text-brand-navy dark:text-brand-navy-light" />
-                        상담 기준 월
-                    </div>
-                    <input
-                        type="month"
-                        value={targetMonth}
-                        onChange={(e) => onTargetMonthChange(e.target.value)}
-                        className="px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-semibold text-zinc-800 dark:text-zinc-200"
-                    />
-                </div>
-            )}
 
             {/* 4. Reference Box for parent_2nd showing parent_1st concerns */}
             {category === "parent_2nd" && latestParent1st && (
@@ -344,27 +281,44 @@ export function ConsultationTemplateForm({
             {/* 5. Coaching Dossier Accordion Sections OR General Free Text */}
             {activeTemplate ? (
                 <div className="space-y-4">
-                    {/* Coaching Chart Header + Progress + Expand All */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                        <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-brand-navy/10 text-brand-navy dark:bg-brand-navy-light/20 dark:text-brand-navy-light">
-                                <Sparkles size={12} />
-                                {activeTemplate.title}
-                            </span>
-                            <span className="text-xs font-semibold text-zinc-400">
-                                {answeredCount}/{totalQuestions} 기록
-                            </span>
+                    {/* Initial Subtype Toggle (Left) + Expand All (Right) */}
+                    {(mainPart === "initial" || activeTemplate.sections.length > 1) && (
+                        <div className="flex items-center justify-between gap-2 px-1">
+                            {mainPart === "initial" ? (
+                                <div className="inline-flex items-center bg-zinc-100 dark:bg-zinc-800 p-1 rounded-full">
+                                    {INITIAL_SUBTYPES.map((sub) => {
+                                        const isActive = category === sub.key;
+                                        return (
+                                            <button
+                                                key={sub.key}
+                                                type="button"
+                                                onClick={() => onCategoryChange(sub.key)}
+                                                className={cn(
+                                                    "px-3.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap",
+                                                    isActive
+                                                        ? "bg-brand-navy text-white shadow-sm"
+                                                        : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+                                                )}
+                                            >
+                                                {sub.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div />
+                            )}
+                            {activeTemplate.sections.length > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={handleToggleExpandAll}
+                                    className="text-xs font-semibold text-zinc-500 hover:text-brand-navy dark:hover:text-zinc-200 transition-colors"
+                                >
+                                    {expandAll ? "모두 접기" : "모두 펼치기"}
+                                </button>
+                            )}
                         </div>
-                        {activeTemplate.sections.length > 1 && (
-                            <button
-                                type="button"
-                                onClick={handleToggleExpandAll}
-                                className="text-xs font-semibold text-zinc-500 hover:text-brand-navy dark:hover:text-zinc-200 transition-colors"
-                            >
-                                {expandAll ? "모두 접기" : "모두 펼치기"}
-                            </button>
-                        )}
-                    </div>
+                    )}
 
                     {/* Accordion Dossier Cards */}
                     <div className="space-y-3">
@@ -389,7 +343,7 @@ export function ConsultationTemplateForm({
                                     <button
                                         type="button"
                                         onClick={() => toggleSection(sec.id)}
-                                        className="w-full flex items-center justify-between px-4 sm:px-5 py-3.5 text-left gap-3"
+                                        className="w-full flex items-center justify-between px-3 sm:px-4 py-3 text-left gap-3"
                                     >
                                         <div className="flex items-center gap-2.5 min-w-0">
                                             {allFilled ? (
@@ -424,7 +378,7 @@ export function ConsultationTemplateForm({
 
                                     {/* Section Body */}
                                     {isOpen && (
-                                        <div className="px-4 sm:px-5 pb-5 pt-3 space-y-3.5 border-t border-zinc-100 dark:border-zinc-800/80">
+                                        <div className="px-2.5 sm:px-4 pb-3.5 sm:pb-4 pt-2.5 space-y-3 border-t border-zinc-100 dark:border-zinc-800/80">
                                             {sec.questions.map((q) => {
                                                 const val = answers[q.id] || "";
                                                 const isFilled = val.trim().length > 0;
@@ -432,7 +386,7 @@ export function ConsultationTemplateForm({
                                                     <div
                                                         key={q.id}
                                                         className={cn(
-                                                            "p-3.5 sm:p-4 rounded-2xl border transition-all space-y-2.5",
+                                                            "p-2.5 sm:p-3.5 rounded-2xl border transition-all space-y-2",
                                                             isFilled
                                                                 ? "bg-emerald-50/30 dark:bg-emerald-950/10 border-emerald-200/80 dark:border-emerald-800/60"
                                                                 : "bg-zinc-50/80 dark:bg-zinc-800/40 border-zinc-200/70 dark:border-zinc-800"
@@ -461,7 +415,7 @@ export function ConsultationTemplateForm({
                                                             value={val}
                                                             onChange={(e) => onAnswerChange(q.id, e.target.value)}
                                                             placeholder={q.placeholder || "핵심 내용을 간단히 메모하세요..."}
-                                                            className="w-full min-h-[84px] px-3.5 py-2.5 rounded-xl border border-zinc-200/90 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-navy/15 transition-all resize-y"
+                                                            className="w-full min-h-[84px] px-3 py-2.5 rounded-xl border border-zinc-200/90 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:border-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-navy/15 transition-all resize-y"
                                                         />
                                                     </div>
                                                 );
@@ -474,7 +428,7 @@ export function ConsultationTemplateForm({
                     </div>
 
                     {/* Compact Extra Memo */}
-                    <div className="rounded-2xl bg-zinc-50/70 dark:bg-zinc-800/30 border border-zinc-200/80 dark:border-zinc-800 p-4 space-y-2">
+                    <div className="rounded-2xl bg-zinc-50/70 dark:bg-zinc-800/30 border border-zinc-200/80 dark:border-zinc-800 p-3 sm:p-4 space-y-2">
                         <label className="block text-xs font-bold text-zinc-600 dark:text-zinc-300">
                             코치 종합 메모 (선택)
                         </label>
@@ -483,7 +437,7 @@ export function ConsultationTemplateForm({
                             value={generalNote}
                             onChange={(e) => onGeneralNoteChange(e.target.value)}
                             placeholder="상담 전반의 분위기나 특이사항을 자유롭게 메모하세요..."
-                            className="w-full min-h-[84px] px-3.5 py-2.5 rounded-xl border border-zinc-200/80 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/20 transition-all resize-y"
+                            className="w-full min-h-[84px] px-3 py-2.5 rounded-xl border border-zinc-200/80 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/20 transition-all resize-y"
                         />
                     </div>
                 </div>
