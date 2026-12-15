@@ -2,7 +2,7 @@
 
 export const dynamic = "force-dynamic";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { 
     Users, 
@@ -10,6 +10,8 @@ import {
     UserCheck, 
     UserPlus, 
     ChevronRight, 
+    ChevronDown,
+    Check,
     ArrowRightLeft, 
     Clock, 
     MapPin,
@@ -42,6 +44,124 @@ interface Assignment {
     branch: string;
     coach?: User;
     athlete?: User;
+}
+
+function AssignDropdown({
+    value,
+    options,
+    onChange,
+}: {
+    value: string;
+    options: { id: string; name: string }[];
+    onChange: (newValue: string) => void;
+}) {
+    const [open, setOpen] = useState(false);
+    const [coords, setCoords] = useState<{ top: number; left: number; width: number }>({
+        top: 0,
+        left: 0,
+        width: 112,
+    });
+    const btnRef = useRef<HTMLButtonElement>(null);
+    const menuRef = useRef<HTMLDivElement>(null);
+
+    const selectedOption = options.find((o) => o.id === value);
+
+    const handleToggle = () => {
+        if (!open && btnRef.current) {
+            const rect = btnRef.current.getBoundingClientRect();
+            const menuWidth = Math.max(rect.width, 128);
+            const maxLeft = typeof window !== "undefined" ? window.innerWidth - menuWidth - 12 : rect.left;
+            setCoords({
+                top: rect.bottom + 4,
+                left: Math.max(8, Math.min(rect.left, maxLeft)),
+                width: menuWidth,
+            });
+        }
+        setOpen((prev) => !prev);
+    };
+
+    useEffect(() => {
+        if (!open) return;
+        const handleOutside = (e: MouseEvent | TouchEvent) => {
+            const target = e.target as Node;
+            if (
+                btnRef.current &&
+                !btnRef.current.contains(target) &&
+                menuRef.current &&
+                !menuRef.current.contains(target)
+            ) {
+                setOpen(false);
+            }
+        };
+        const handleScroll = (e: Event) => {
+            if (menuRef.current && menuRef.current.contains(e.target as Node)) return;
+            setOpen(false);
+        };
+        document.addEventListener("mousedown", handleOutside);
+        document.addEventListener("touchstart", handleOutside);
+        window.addEventListener("scroll", handleScroll, true);
+        return () => {
+            document.removeEventListener("mousedown", handleOutside);
+            document.removeEventListener("touchstart", handleOutside);
+            window.removeEventListener("scroll", handleScroll, true);
+        };
+    }, [open]);
+
+    return (
+        <>
+            <button
+                ref={btnRef}
+                type="button"
+                onClick={handleToggle}
+                className="mx-auto flex items-center justify-between gap-1 text-xs sm:text-sm font-bold text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-brand-navy/20 w-full max-w-[96px] sm:max-w-[120px] cursor-pointer"
+            >
+                <span className="flex-1 text-center truncate">
+                    {selectedOption ? selectedOption.name : "미지정"}
+                </span>
+                <ChevronDown size={13} className={cn("text-zinc-400 shrink-0 transition-transform", open && "rotate-180")} />
+            </button>
+
+            {open && (
+                <div
+                    ref={menuRef}
+                    style={{ top: coords.top, left: coords.left, width: coords.width }}
+                    className="fixed z-50 max-h-60 overflow-y-auto rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 shadow-xl py-1"
+                >
+                    <button
+                        type="button"
+                        onClick={() => {
+                            onChange("");
+                            setOpen(false);
+                        }}
+                        className={cn(
+                            "w-full flex items-center justify-between px-3 py-2 text-xs sm:text-sm text-left hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors",
+                            value === "" ? "font-bold text-brand-navy dark:text-brand-navy-light bg-zinc-50/70 dark:bg-zinc-800/50" : "font-medium text-zinc-600 dark:text-zinc-300"
+                        )}
+                    >
+                        <span>미지정</span>
+                        {value === "" && <Check size={13} />}
+                    </button>
+                    {options.map((opt) => (
+                        <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                                onChange(opt.id);
+                                setOpen(false);
+                            }}
+                            className={cn(
+                                "w-full flex items-center justify-between px-3 py-2 text-xs sm:text-sm text-left hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors",
+                                value === opt.id ? "font-bold text-brand-navy dark:text-brand-navy-light bg-zinc-50/70 dark:bg-zinc-800/50" : "font-medium text-zinc-700 dark:text-zinc-200"
+                            )}
+                        >
+                            <span className="truncate">{opt.name}</span>
+                            {value === opt.id && <Check size={13} className="shrink-0" />}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </>
+    );
 }
 
 export default function AssignedAthletesPage() {
@@ -496,15 +616,15 @@ export default function AssignedAthletesPage() {
                 {/* Assignment Table */}
                 <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden">
                     <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse">
+                        <table className="w-full text-center border-collapse">
                             <thead>
                                 <tr className="bg-zinc-50 dark:bg-zinc-800/50 border-b border-zinc-100 dark:border-zinc-800">
-                                    <th className="px-4 py-4 text-[11px] font-bold text-zinc-400 uppercase tracking-wider">선수</th>
+                                    <th className="px-1.5 sm:px-4 py-3.5 text-[11px] font-bold text-zinc-400 uppercase tracking-wider text-center">선수</th>
                                     {(staffFilter === "all" || staffFilter === "coach") && (
-                                        <th className="px-4 py-4 text-[11px] font-bold text-zinc-400 uppercase tracking-wider">담임 코치</th>
+                                        <th className="px-1.5 sm:px-4 py-3.5 text-[11px] font-bold text-zinc-400 uppercase tracking-wider text-center">레슨코치</th>
                                     )}
                                     {(staffFilter === "all" || staffFilter === "trainer") && (
-                                        <th className="px-4 py-4 text-[11px] font-bold text-zinc-400 uppercase tracking-wider">트레이너</th>
+                                        <th className="px-1.5 sm:px-4 py-3.5 text-[11px] font-bold text-zinc-400 uppercase tracking-wider text-center">트레이너</th>
                                     )}
                                 </tr>
                             </thead>
@@ -519,47 +639,41 @@ export default function AssignedAthletesPage() {
 
                                         return (
                                             <tr key={athlete.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/30 transition-colors">
-                                                <td className="px-4 py-3">
-                                                    <span className="text-sm font-black text-zinc-900 dark:text-zinc-100">{athlete.name}</span>
+                                                <td className="px-1.5 sm:px-4 py-2.5 text-center">
+                                                    <span className="text-xs sm:text-sm font-black text-zinc-900 dark:text-zinc-100 whitespace-nowrap">{athlete.name}</span>
                                                 </td>
                                                 {(staffFilter === "all" || staffFilter === "coach") && (
-                                                    <td className="px-4 py-3">
+                                                    <td className="px-1.5 sm:px-4 py-2.5 text-center">
                                                         {canEditAssign ? (
-                                                            <select
+                                                            <AssignDropdown
                                                                 value={assignedCoach?.id || ""}
-                                                                onChange={(e) => handleAdminAssignCoach(athlete, e.target.value)}
-                                                                className="text-sm font-bold text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-brand-navy/20 w-full max-w-[120px]"
-                                                            >
-                                                                <option value="">미지정</option>
-                                                                {lessonCoaches
-                                                                    .filter(c => c.branch === athlete.branch || user?.role === 'office' || user?.role === 'headquarter' || c.role === 'office' || c.role === 'headquarter')
-                                                                    .map(c => (
-                                                                        <option key={c.id} value={c.id}>{c.name}</option>
-                                                                    ))
-                                                                }
-                                                            </select>
+                                                                options={lessonCoaches.filter(
+                                                                    (c) =>
+                                                                        c.branch === athlete.branch ||
+                                                                        user?.role === "office" ||
+                                                                        user?.role === "headquarter" ||
+                                                                        c.role === "office" ||
+                                                                        c.role === "headquarter"
+                                                                )}
+                                                                onChange={(val) => handleAdminAssignCoach(athlete, val)}
+                                                            />
                                                         ) : (
-                                                            <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
+                                                            <span className="text-xs sm:text-sm font-bold text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
                                                                 {assignedCoach ? assignedCoach.name : "미지정"}
                                                             </span>
                                                         )}
                                                     </td>
                                                 )}
                                                 {(staffFilter === "all" || staffFilter === "trainer") && (
-                                                    <td className="px-4 py-3">
+                                                    <td className="px-1.5 sm:px-4 py-2.5 text-center">
                                                         {canEditAssign ? (
-                                                            <select
+                                                            <AssignDropdown
                                                                 value={assignedTrainer?.id || ""}
-                                                                onChange={(e) => handleAdminAssignTrainer(athlete, e.target.value)}
-                                                                className="text-sm font-bold text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-brand-navy/20 w-full max-w-[120px]"
-                                                            >
-                                                                <option value="">미지정</option>
-                                                                {trainers.map(t => (
-                                                                    <option key={t.id} value={t.id}>{t.name}</option>
-                                                                ))}
-                                                            </select>
+                                                                options={trainers}
+                                                                onChange={(val) => handleAdminAssignTrainer(athlete, val)}
+                                                            />
                                                         ) : (
-                                                            <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">
+                                                            <span className="text-xs sm:text-sm font-bold text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
                                                                 {assignedTrainer ? assignedTrainer.name : "미지정"}
                                                             </span>
                                                         )}
