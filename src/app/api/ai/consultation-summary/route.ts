@@ -4,8 +4,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const SUMMARY_MODELS = [
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
 ] as const;
 
 const EXT_TO_MIME: Record<string, string> = {
@@ -23,7 +23,8 @@ const EXT_TO_MIME: Record<string, string> = {
 
 function inferAudioMimeType(url: string, contentType: string | null): string {
   if (contentType && contentType.startsWith("audio/")) {
-    return contentType.split(";")[0].trim();
+    const clean = contentType.split(";")[0].trim().toLowerCase();
+    return clean === "audio/x-m4a" ? "audio/mp4" : clean;
   }
   const cleanUrl = url.split("?")[0].toLowerCase();
   const ext = cleanUrl.split(".").pop() || "";
