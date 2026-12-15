@@ -11,7 +11,8 @@ import {
     SlidersHorizontal,
     Megaphone,
     Play,
-    PlayCircle
+    PlayCircle,
+    X,
 } from "lucide-react";
 import { 
     CourseManagementRecord, 
@@ -20,16 +21,12 @@ import {
     COURSE_CAT_COLORS 
 } from "@/lib/course-management-sync";
 import { cn } from "@/lib/utils";
-import { DatePickerInput } from "@/components/ui/DatePickerInput";
-import { DatePresets, DatePresetType } from "@/components/ui/DatePresets";
 
 export default function CourseManagementPage() {
     const [records, setRecords] = useState<CourseManagementRecord[]>([]);
     const [activeCat, setActiveCat] = useState("all");
     const [searchQuery, setSearchQuery] = useState("");
-    const [startDate, setStartDate] = useState("");
-    const [endDate, setEndDate] = useState("");
-    const [activePreset, setActivePreset] = useState<DatePresetType>("custom");
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [displayLimit, setDisplayLimit] = useState(20);
     const [isLoading, setIsLoading] = useState(true);
 
@@ -61,11 +58,9 @@ export default function CourseManagementPage() {
                 r.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
                 r.content.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 r.playerName.toLowerCase().includes(searchQuery.toLowerCase());
-            const afterStart = !startDate || r.date >= startDate;
-            const beforeEnd = !endDate || r.date <= endDate;
-            return catMatch && titleMatch && afterStart && beforeEnd;
+            return catMatch && titleMatch;
         });
-    }, [records, activeCat, searchQuery, startDate, endDate]);
+    }, [records, activeCat, searchQuery]);
 
     // Recent 3 records for top carousel
     const recentRecords = useMemo(() => {
@@ -180,44 +175,6 @@ export default function CourseManagementPage() {
                 </div>
             </div>
 
-            {/* Filter Bar */}
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 mb-6 shadow-sm">
-                <div className="flex items-center gap-2">
-                    <label className="w-20 shrink-0 text-center text-sm font-bold text-zinc-700 dark:text-zinc-300">
-                        기간
-                    </label>
-                    <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                        <DatePickerInput
-                            value={startDate}
-                            onChange={(e) => { setStartDate(e.target.value); setActivePreset("custom"); }}
-                            className="flex-1 min-w-0 px-2 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-[13px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all text-center"
-                        />
-                        <span className="text-zinc-400 shrink-0 text-xs">~</span>
-                        <DatePickerInput
-                            value={endDate}
-                            onChange={(e) => { setEndDate(e.target.value); setActivePreset("custom"); }}
-                            className="flex-1 min-w-0 px-2 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-[13px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all text-center"
-                        />
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-2 mt-3">
-                    <label className="w-20 shrink-0 text-center text-sm font-bold text-zinc-700 dark:text-zinc-300">
-                        검색
-                    </label>
-                    <div className="relative flex-1">
-                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                        <input
-                            type="text"
-                            placeholder="키워드, 내용, 선수명 검색..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all"
-                        />
-                    </div>
-                </div>
-            </div>
-
             {/* List Results Section */}
             <section className="mt-8">
                 <div className="flex items-center justify-between mb-4 px-1">
@@ -231,15 +188,42 @@ export default function CourseManagementPage() {
                         </span>
                     </div>
 
-                    <DatePresets
-                        activePreset={activePreset}
-                        onPresetChange={(start, end, preset) => {
-                            setStartDate(start);
-                            setEndDate(end);
-                            setActivePreset(preset);
-                        }}
-                    />
+                    <button
+                        type="button"
+                        onClick={() => setIsSearchOpen((prev) => !prev)}
+                        className={cn(
+                            "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all shadow-sm shrink-0 cursor-pointer",
+                            isSearchOpen || searchQuery
+                                ? "bg-brand-navy border-brand-navy text-white"
+                                : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300"
+                        )}
+                    >
+                        <Search size={14} />
+                        검색
+                    </button>
                 </div>
+
+                {(isSearchOpen || searchQuery) && (
+                    <div className="relative mb-4">
+                        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <input
+                            type="text"
+                            placeholder="키워드, 내용, 선수명 검색..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className="w-full pl-10 pr-9 py-2.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/30 shadow-sm"
+                        />
+                        {searchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchQuery("")}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                            >
+                                <X size={15} />
+                            </button>
+                        )}
+                    </div>
+                )}
 
                 <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 shadow-sm overflow-hidden">
                     {/* ── Mobile Card Grid ── */}

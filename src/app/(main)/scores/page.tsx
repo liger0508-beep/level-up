@@ -4,12 +4,9 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import Link from 'next/link';
 import { useRouter } from "next/navigation";
 import { ScoreTable, ScoreData } from "@/components/score/ScoreTable";
-import { BookOpen, Plus, Search, Calendar, ChevronLeft, ChevronRight, BarChart3, Trophy, Loader2 } from "lucide-react";
-import { DatePickerInput } from "@/components/ui/DatePickerInput";
-import { fetchAthletes } from "@/lib/athlete-sync";
+import { BookOpen, Plus, Search, Calendar, ChevronLeft, ChevronRight, BarChart3, Trophy, Loader2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { formatLocalDate } from "@/lib/utils";
-import { DatePresets, DatePresetType } from "@/components/ui/DatePresets";
+import { formatLocalDate, cn } from "@/lib/utils";
 
 // ── Supabase & Data Fetching ───────────────────────────────
 
@@ -18,14 +15,9 @@ export default function ScoresPage() {
     const [showDraftPopup, setShowDraftPopup] = useState(false);
     const [draftToResume, setDraftToResume] = useState<string | null>(null);
 
-    const [searchQuery, setSearchQuery] = useState("");
-    const [selectAll, setSelectAll] = useState(true);
-    const [allAthletes, setAllAthletes] = useState<string[]>([]);
-    const [selectedPlayers, setSelectedPlayers] = useState<Set<string>>(new Set());
-    const [startDate, setStartDate] = useState("");
-    const [endDate, setEndDate] = useState("");
+    const [isResultSearchOpen, setIsResultSearchOpen] = useState(false);
+    const [resultSearchQuery, setResultSearchQuery] = useState("");
     const [displayLimit, setDisplayLimit] = useState(20);
-    const [activePreset, setActivePreset] = useState<DatePresetType>("custom");
     
     const [allScores, setAllScores] = useState<ScoreData[]>([]);
     const [todayScores, setTodayScores] = useState<ScoreData[]>([]);
@@ -34,15 +26,6 @@ export default function ScoresPage() {
     const [loading, setLoading] = useState(true);
     const [userRole, setUserRole] = useState<string | null>(null);
     const [loggedUserName, setLoggedUserName] = useState<string | null>(null);
-    const [summaryStats, setSummaryStats] = useState({
-        avg: 0,
-        avgRounds: 0,
-        best: 0,
-        bestPlayerName: "",
-        bestCourseName: "",
-        totalRounds: 0,
-        thisMonthRounds: 0
-    });
 
     useEffect(() => {
         const loadData = async () => {
@@ -64,42 +47,13 @@ export default function ScoresPage() {
                 setLoggedUserName(userName);
             }
 
-            // 2. Fetch Athletes
-            const athletes = await fetchAthletes();
-            setAllAthletes(athletes);
-            
             try {
                 const isFromDetail = sessionStorage.getItem("gla_scores_keep_alive") === "true";
                 if (isFromDetail) {
                     const stored = sessionStorage.getItem("gla_scores_filter");
                     if (stored) {
                         const parsed = JSON.parse(stored);
-                        if (parsed.startDate !== undefined) setStartDate(parsed.startDate);
-                        if (parsed.endDate !== undefined) setEndDate(parsed.endDate);
-                        if (parsed.activePreset) setActivePreset(parsed.activePreset);
-                        
-                        if (role !== 'athlete' && role !== 'parent') {
-                            if (parsed.searchQuery !== undefined) setSearchQuery(parsed.searchQuery);
-                            if (parsed.selectAll !== undefined) setSelectAll(parsed.selectAll);
-                            
-                            if (parsed.selectAll) {
-                                setSelectedPlayers(new Set(athletes));
-                            } else if (parsed.selectedPlayers) {
-                                setSelectedPlayers(new Set(parsed.selectedPlayers));
-                            } else {
-                                setSelectedPlayers(new Set(athletes));
-                            }
-                        } else {
-                            if (userName) setSelectedPlayers(new Set([userName]));
-                            else setSelectedPlayers(new Set());
-                        }
-                    } else {
-                        if (role === 'athlete' || role === 'parent') {
-                            if (userName) setSelectedPlayers(new Set([userName]));
-                            else setSelectedPlayers(new Set());
-                        } else {
-                            setSelectedPlayers(new Set(athletes));
-                        }
+                        if (parsed.resultSearchQuery !== undefined) setResultSearchQuery(parsed.resultSearchQuery);
                     }
                     setTimeout(() => {
                         sessionStorage.removeItem("gla_scores_keep_alive");
@@ -107,21 +61,9 @@ export default function ScoresPage() {
                 } else {
                     sessionStorage.removeItem("gla_scores_filter");
                     sessionStorage.removeItem("gla_scores_scroll");
-                    if (role === 'athlete' || role === 'parent') {
-                        if (userName) setSelectedPlayers(new Set([userName]));
-                        else setSelectedPlayers(new Set());
-                    } else {
-                        setSelectedPlayers(new Set(athletes));
-                    }
                 }
             } catch (e) {
                 console.warn("Failed to restore scores filter", e);
-                if (role === 'athlete' || role === 'parent') {
-                    if (userName) setSelectedPlayers(new Set([userName]));
-                    else setSelectedPlayers(new Set());
-                } else {
-                    setSelectedPlayers(new Set(athletes));
-                }
             }
 
             // 2.5 Cleanup old drafts (created > 24h ago and not final)
@@ -198,80 +140,6 @@ export default function ScoresPage() {
                 setDraftScore(mapScorecardRow(draftData[0]));
             }
 
-            // 5. Calculate Stats for the last 30 days
-            const thirtyDaysAgo = new Date();
-            thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-            const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().slice(0, 10);
-            const currentMonth = new Date().toISOString().slice(0, 7);
-            
-            let statsQuery = supabase
-                .from("scorecards")
-                .select(`
-                    id, total_score, course_name, round_date, hole_count, is_final,
-                    athlete:users!scorecards_athlete_id_fkey(id, name),
-                    holes:scorecard_holes(score)
-                `)
-                .gte("round_date", thirtyDaysAgoStr)
-                .eq("is_final", true)
-                .eq("hole_count", 18);
-                
-            if (role === 'athlete' && user?.id) {
-                statsQuery = statsQuery.eq("athlete_id", user.id);
-            }
-            const { data: statsData } = await statsQuery;
-
-            if (statsData) {
-                let relevantStats = statsData;
-                if (role === 'coach') {
-                    const { data: profile } = await supabase.from("users").select("assigned_athletes").eq("id", user?.id).single();
-                    if (profile?.assigned_athletes) {
-                        const assignedNames = profile.assigned_athletes.split(',').map((n: string) => n.trim());
-                        relevantStats = statsData.filter((s: any) => assignedNames.includes((s.athlete as any)?.name));
-                    }
-                } else if (role === 'parent' && userName) {
-                    relevantStats = statsData.filter((s: any) => (s.athlete as any)?.name === userName);
-                }
-
-                if (relevantStats.length > 0) {
-                    const fullRounds = relevantStats.filter((s: any) => {
-                        const holes = (s as any).holes || [];
-                        const completedCount = holes.filter((h: any) => h.score > 0 && h.score !== -1).length;
-                        return completedCount === 18;
-                    });
-
-                    let recentAvg = 0;
-                    if (fullRounds.length > 0) {
-                        recentAvg = fullRounds.reduce((sum: number, s: any) => sum + (s.total_score || 0), 0) / fullRounds.length;
-                    }
-
-                    let bestScore = 0;
-                    let bestPlayer = "";
-                    let bestCourse = "";
-                    if (fullRounds.length > 0) {
-                        bestScore = fullRounds[0].total_score || 0;
-                        bestPlayer = (fullRounds[0].athlete as any)?.name || "";
-                        bestCourse = fullRounds[0].course_name;
-                        fullRounds.forEach((s: any) => {
-                            if ((s.total_score || 0) < bestScore) {
-                                bestScore = s.total_score || 0;
-                                bestPlayer = (s.athlete as any)?.name || "";
-                                bestCourse = s.course_name;
-                            }
-                        });
-                    }
-
-                    const thisMonth = relevantStats.filter((s: any) => s.round_date.startsWith(currentMonth)).length;
-                    setSummaryStats({
-                        avg: Math.round(recentAvg * 10) / 10,
-                        avgRounds: fullRounds.length,
-                        best: bestScore,
-                        bestPlayerName: bestPlayer,
-                        bestCourseName: bestCourse,
-                        totalRounds: relevantStats.length,
-                        thisMonthRounds: thisMonth
-                    });
-                }
-            }
             setLoading(false);
         };
         loadData();
@@ -338,17 +206,7 @@ export default function ScoresPage() {
             // 토너먼트 임시저장은 스코어 메뉴에 표시하지 않음 (일반 임시저장과 헷갈림 방지)
             query = query.or("tournament_id.is.null,is_final.eq.true");
 
-            if (startDate) query = query.gte("round_date", startDate);
-            if (endDate) query = query.lte("round_date", endDate);
-            
-            if (userRole === 'coach' || userRole === 'admin' || userRole === 'headquarter' || userRole === 'office' || userRole === 'parent') {
-                if (!selectAll && selectedPlayers.size > 0) {
-                    const { data: usersData } = await supabase.from("users").select("id").in("name", Array.from(selectedPlayers));
-                    const userIds = usersData?.map((u: any) => u.id) || [];
-                    if (userIds.length > 0) query = query.in("athlete_id", userIds);
-                    else query = query.eq("athlete_id", "00000000-0000-0000-0000-000000000000");
-                }
-            } else if (userRole === 'athlete') {
+            if (userRole === 'athlete') {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (user) query = query.eq("athlete_id", user.id);
             }
@@ -373,7 +231,7 @@ export default function ScoresPage() {
         };
 
         fetchFilteredScores();
-    }, [loading, startDate, endDate, selectAll, selectedPlayers, displayLimit, userRole]);
+    }, [loading, displayLimit, userRole]);
 
     // Scroll state management
     useEffect(() => {
@@ -394,21 +252,25 @@ export default function ScoresPage() {
 
     // Save filter state to sessionStorage whenever it changes
     useEffect(() => {
-        if (allAthletes.length === 0) return;
-        
+        if (loading) return;
         try {
             sessionStorage.setItem("gla_scores_filter", JSON.stringify({
-                searchQuery,
-                selectAll,
-                selectedPlayers: Array.from(selectedPlayers),
-                startDate,
-                endDate,
-                activePreset
+                resultSearchQuery,
             }));
         } catch (e) {
             console.warn("Failed to save scores filter", e);
         }
-    }, [searchQuery, selectAll, selectedPlayers, startDate, endDate, activePreset, allAthletes]);
+    }, [resultSearchQuery, loading]);
+
+    const displayedScores = useMemo(() => {
+        const q = resultSearchQuery.trim().toLowerCase();
+        if (!q) return allScores;
+        return allScores.filter((s) =>
+            [s.playerName, s.courseName, s.title, s.date].some((field) =>
+                (field || "").toLowerCase().includes(q)
+            )
+        );
+    }, [allScores, resultSearchQuery]);
 
     const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -422,37 +284,6 @@ export default function ScoresPage() {
             });
         }
     };
-
-    const togglePlayer = (name: string) => {
-        setSelectedPlayers((prev) => {
-            let next: Set<string>;
-            if (selectAll) {
-                next = new Set([name]);
-                setSelectAll(false);
-            } else {
-                next = new Set(prev);
-                if (next.has(name)) {
-                    next.delete(name);
-                } else {
-                    next.add(name);
-                }
-            }
-            if (next.size === 0 || next.size === allAthletes.length) {
-                setSelectAll(true);
-                return new Set(allAthletes);
-            }
-            return next;
-        });
-        setSearchQuery("");
-    };
-
-    const visiblePlayersArr = useMemo(() => {
-        const queryMatches = searchQuery
-            ? allAthletes.filter((p) => p.toLowerCase().includes(searchQuery.toLowerCase()))
-            : [];
-        const selectedArr = selectAll ? [] : Array.from(selectedPlayers);
-        return Array.from(new Set([...selectedArr, ...queryMatches]));
-    }, [searchQuery, selectedPlayers, selectAll, allAthletes]);
 
     // Client side filtering is now replaced by server-side filtering
 
@@ -489,54 +320,6 @@ export default function ScoresPage() {
                 </div>
             ) : (
                 <>
-                    {/* ── Analytical Summary ── */}
-                    <div className="grid grid-cols-2 gap-3 mb-10">
-                        <div className="bg-white border border-zinc-200 dark:border-zinc-800 p-5 rounded-[2rem] flex flex-col justify-between min-h-[120px] relative overflow-hidden group hover:border-brand-navy transition-all">
-                            <div className="flex items-center gap-2 text-zinc-400 mb-2">
-                                <BarChart3 size={16} />
-                                <span className="text-[10px] font-black uppercase tracking-tight whitespace-nowrap">{userRole === 'athlete' ? "나의 평균 타수 (30일)" : "평균 타수 (30일)"}</span>
-                            </div>
-                            <div className="flex flex-col items-end">
-                                <div className="flex items-baseline gap-1">
-                                    <p className={`text-3xl font-black tracking-tighter italic ${summaryStats.avg > 0 ? (summaryStats.avg < 72 ? "text-red-500" : summaryStats.avg > 72 ? "text-blue-500" : "text-zinc-900 dark:text-zinc-50") : "text-zinc-900 dark:text-zinc-50"}`}>
-                                        {summaryStats.avg > 0 ? summaryStats.avg.toFixed(1) : "--"}
-                                    </p>
-                                    <span className="text-xs font-bold text-zinc-400">
-                                        타 {summaryStats.avg > 0 ? `(${summaryStats.avgRounds}회)` : ""}
-                                    </span>
-                                </div>
-                            </div>
-                            <div className="absolute right-[-10px] bottom-[-10px] opacity-[0.03] group-hover:opacity-[0.05] transition-opacity">
-                                <BarChart3 size={80} />
-                            </div>
-                        </div>
-
-                        <div className="bg-white border border-zinc-200 dark:border-zinc-800 p-5 rounded-[2rem] flex flex-col justify-between min-h-[120px] relative overflow-hidden group hover:border-brand-red transition-all">
-                            <div className="flex items-center gap-2 text-zinc-400 mb-2">
-                                <Trophy size={16} />
-                                <span className="text-[10px] font-black uppercase tracking-tight whitespace-nowrap">{userRole === 'athlete' ? "나의 베스트 (30일)" : "최저 타수 (30일)"}</span>
-                            </div>
-                            <div className="flex items-end justify-between w-full relative z-10">
-                                <div className="mb-1">
-                                    {summaryStats.bestPlayerName && (
-                                        <span className="text-[11px] font-bold text-zinc-400">
-                                            {userRole !== 'athlete' ? `${summaryStats.bestPlayerName} ` : ""}
-                                            {summaryStats.bestCourseName ? `(${summaryStats.bestCourseName})` : ""}
-                                        </span>
-                                    )}
-                                </div>
-                                <div className="flex items-baseline gap-1">
-                                    <p className={`text-3xl font-black tracking-tighter italic ${summaryStats.best > 0 ? (summaryStats.best < 72 ? "text-red-500" : summaryStats.best > 72 ? "text-blue-500" : "text-zinc-900 dark:text-zinc-50") : "text-zinc-900 dark:text-zinc-50"}`}>
-                                        {summaryStats.best || "--"}
-                                    </p>
-                                    <span className="text-xs font-bold text-zinc-400">타</span>
-                                </div>
-                            </div>
-                            <div className="absolute right-[-10px] bottom-[-10px] opacity-[0.03] group-hover:opacity-[0.05] transition-opacity text-brand-red">
-                                <Trophy size={80} />
-                            </div>
-                        </div>
-                    </div>
                     {/* ── Today's Uploaded Scores ── */}
             <div className="mb-4">
                 <div className="flex items-center justify-between mb-3 px-1">
@@ -603,70 +386,6 @@ export default function ScoresPage() {
             </div>
 
 
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 mb-6">
-                <div className="flex items-center gap-2">
-                    <label className="w-24 shrink-0 text-center text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                        스코어 일자
-                    </label>
-                    <div className="flex items-center gap-1 flex-1 min-w-0">
-                        <DatePickerInput
-                            value={startDate}
-                            onClick={(e) => (e.target as any).showPicker?.()}
-                            onChange={(e) => { setStartDate(e.target.value); setActivePreset("custom"); }}
-                            className="no-year-date flex-1 min-w-0 px-2 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-[13px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all text-center cursor-pointer"
-                        />
-                        <span className="text-zinc-400 shrink-0 text-xs">~</span>
-                        <DatePickerInput
-                            value={endDate}
-                            onClick={(e) => (e.target as any).showPicker?.()}
-                            onChange={(e) => { setEndDate(e.target.value); setActivePreset("custom"); }}
-                            className="no-year-date flex-1 min-w-0 px-2 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-[13px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all text-center cursor-pointer"
-                        />
-                    </div>
-                </div>
-
-                {userRole !== 'athlete' && userRole !== 'parent' && (
-                    <>
-                        <div className="flex items-center gap-2 mt-3">
-                            <label className="w-24 shrink-0 text-center text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                                선수 검색
-                            </label>
-                            <div className="relative flex-1">
-                                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                                <input
-                                    type="text"
-                                    placeholder="선수 검색..."
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all"
-                                />
-                            </div>
-                        </div>
-
-                        {visiblePlayersArr.length > 0 && (
-                            <div className="flex flex-wrap gap-2 mt-3 max-h-32 overflow-y-auto pr-1 custom-scrollbar" style={{ paddingLeft: '104px' }}>
-                                {visiblePlayersArr.map((name) => {
-                                    const isSelected = selectedPlayers.has(name);
-                                    return (
-                                        <button
-                                            key={name}
-                                            onClick={() => togglePlayer(name)}
-                                            className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all duration-200 shrink-0
-                                                ${isSelected
-                                                    ? "bg-brand-navy/10 text-brand-navy border-brand-navy dark:bg-brand-navy/30 dark:text-white"
-                                                    : "bg-white dark:bg-zinc-800 text-zinc-400 border-zinc-200 dark:border-zinc-700 hover:border-brand-navy"
-                                                }`}
-                                        >
-                                            {name}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </>
-                )}
-            </div>
-
             <section>
                 <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
@@ -674,23 +393,49 @@ export default function ScoresPage() {
                             조회 결과
                         </h2>
                         <span className="text-xs text-zinc-400 font-medium">
-                            ({totalScoreCount}건)
+                            ({resultSearchQuery.trim() ? displayedScores.length : totalScoreCount}건)
                         </span>
                     </div>
-                    <DatePresets
-                        activePreset={activePreset}
-                        onPresetChange={(start, end, preset) => {
-                            setStartDate(start);
-                            setEndDate(end);
-                            setActivePreset(preset);
-                        }}
-                    />
+                    <button
+                        type="button"
+                        onClick={() => setIsResultSearchOpen((prev) => !prev)}
+                        className={cn(
+                            "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all shadow-sm shrink-0 cursor-pointer",
+                            isResultSearchOpen || resultSearchQuery
+                                ? "bg-brand-navy border-brand-navy text-white"
+                                : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300"
+                        )}
+                    >
+                        <Search size={14} />
+                        검색
+                    </button>
                 </div>
+                {(isResultSearchOpen || resultSearchQuery) && (
+                    <div className="relative mb-4">
+                        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <input
+                            type="text"
+                            value={resultSearchQuery}
+                            onChange={(e) => setResultSearchQuery(e.target.value)}
+                            placeholder="선수명, 코스명, 날짜 검색..."
+                            className="w-full pl-10 pr-9 py-2.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/30 shadow-sm"
+                        />
+                        {resultSearchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setResultSearchQuery("")}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                            >
+                                <X size={15} />
+                            </button>
+                        )}
+                    </div>
+                )}
                 <div className="mt-2">
-                    {allScores.length > 0 ? (
+                    {displayedScores.length > 0 ? (
                         <>
-                            <ScoreTable scores={allScores} totalCount={totalScoreCount} />
-                            {totalScoreCount > allScores.length && (
+                            <ScoreTable scores={displayedScores} totalCount={resultSearchQuery.trim() ? displayedScores.length : totalScoreCount} />
+                            {!resultSearchQuery.trim() && totalScoreCount > allScores.length && (
                                 <div className="mt-6 flex justify-center">
                                     <button
                                         onClick={() => setDisplayLimit(prev => prev + 20)}

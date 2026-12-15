@@ -30,15 +30,23 @@ import {
   Video,
   FileText,
   PieChart,
-  LineChart
+  LineChart,
+  ChevronRight,
 } from "lucide-react";
 import { cn, getKstDateStr } from "@/lib/utils";
 import { getStoredEvents } from "@/lib/schedule-sync";
 import { getPolls, Vote, VOTE_TYPE_COLORS, VOTE_TYPE_LABELS } from "@/lib/vote-sync";
 import { getNotices, Notice, getPlainText } from "@/lib/notice-sync";
-import { format, isSameDay, formatDistanceToNow } from "date-fns";
+import { format, isSameDay } from "date-fns";
 import { ko } from "date-fns/locale";
 import { createClient } from "@/lib/supabase/client";
+import { isTrainerName } from "@/lib/regular-feedback";
+import { fetchEffectiveMonthlyAssignments } from "@/lib/assignment-sync";
+import {
+  ActivityItem,
+  ACTIVITY_KIND_META,
+  fetchRecentActivitiesForAthletes,
+} from "@/lib/recent-activities";
 
 import { PageTitle, SectionTitle, LabelText } from "@/components/ui/Typography";
 
@@ -59,83 +67,6 @@ const ALL_SHORTCUTS = [
   { id: "training-journal", title: "훈련일지", icon: PenTool, color: "bg-fuchsia-50 border-transparent text-fuchsia-500 dark:bg-fuchsia-500/10 dark:border-transparent dark:text-fuchsia-400", href: "/admin/training-journal" },
   { id: "todos", title: "할일", icon: ClipboardList, color: "bg-zinc-50 border-transparent text-zinc-500 dark:bg-zinc-500/10 dark:border-transparent dark:text-zinc-400", href: "/operations/todos" },
 ];
-
-const typeConfigs: Record<string, { label: string; gradient: string; icon: any; koLabel: string }> = {
-  lesson: { label: "LESSON", gradient: "from-blue-400 to-blue-600", icon: BookOpen, koLabel: "레슨" },
-  analysis: { label: "ANALYSIS", gradient: "from-indigo-400 to-indigo-600", icon: LineChart, koLabel: "분석" },
-  training: { label: "TRAINING", gradient: "from-emerald-400 to-emerald-600", icon: Dumbbell, koLabel: "훈련" },
-  consultation: { label: "CONSULT", gradient: "from-pink-400 to-pink-600", icon: MessageSquare, koLabel: "상담" },
-  score: { label: "SCORE", gradient: "from-sky-400 to-sky-600", icon: Flag, koLabel: "스코어" },
-  etc: { label: "ETC", gradient: "from-zinc-400 to-zinc-600", icon: FileText, koLabel: "기타" },
-};
-
-const categoryLabels: Record<string, string> = {
-  shot: "Shot",
-  short_game: "Short Game",
-  around_green: "Around Green",
-  putting: "Putting",
-  physical: "Physical",
-  mental: "Mental",
-  etc: "Etc",
-  basic: "기본기",
-  preview: "예습",
-  review: "복습"
-};
-
-function FeedCard({ item }: { item: any }) {
-  const config = typeConfigs[item.type] || typeConfigs.etc;
-  const Icon = config.icon;
-  const timeAgo = formatDistanceToNow(new Date(item.created_at), { addSuffix: true, locale: ko });
-  const dStr = new Date(item.created_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
-  const dateStr = dStr.slice(2).replace(/-/g, '.');
-  const playerName = item.users?.name || "선수";
-  const authorName = item.coach?.name || "관리자";
-
-  const categoryDisplay = categoryLabels[item.category] || item.category;
-
-  // Parse title for tags like [예습], [기본기], [복습]
-  const tagMatch = item.title?.match(/^\[(.+?)\]/);
-  const tag = tagMatch ? tagMatch[1] : null;
-  const displayTitle = tag ? item.title.replace(`[${tag}]`, "").trim() : item.title;
-
-  const finalTitle = categoryDisplay && displayTitle && displayTitle !== playerName
-    ? `[${categoryDisplay}] ${displayTitle}`
-    : (displayTitle || "기록");
-
-  return (
-    <Link
-      href={
-        item.type === 'score' ? `/scores/${item.id}` :
-        item.type === 'consultation' ? `/consultations/${item.id}` :
-        item.type === 'training' ? `/training/${item.id}` :
-        item.type === 'analysis' ? `/analysis/${item.id}` :
-        `/${item.type}s/${item.id}`
-      }
-      className="block bg-white dark:bg-zinc-900 rounded-[2rem] border border-zinc-100 dark:border-zinc-800 py-4 px-5 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all group shrink-0 w-[70vw] sm:w-[260px] max-w-[280px] h-32 flex flex-col justify-between"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-full bg-zinc-50 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 shrink-0">
-            <Icon size={16} />
-          </div>
-          <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300">
-            {config.koLabel}
-            {item.type === 'lesson' && categoryDisplay && ` | ${categoryDisplay}`}
-          </span>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between mt-auto">
-        <span className="text-[11px] font-bold text-zinc-400 shrink-0">
-          {dateStr} <span className="opacity-40 font-normal mx-0.5">|</span> {authorName}
-        </span>
-        <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate mr-2">
-          {playerName}
-        </span>
-      </div>
-    </Link>
-  );
-}
 
 interface UserProfile {
   id: string;
@@ -179,9 +110,8 @@ export default function Home() {
       localStorage.setItem('user_shortcuts', JSON.stringify(selectedShortcutIds));
     }
   }, [selectedShortcutIds, isLoaded]);
-  const [stats, setStats] = useState<SummaryStats>({ avgScore: 0, completionRate: 0 });
   const [todayTimeline, setTodayTimeline] = useState<any[]>([]);
-  const [recentUpdates, setRecentUpdates] = useState<any[]>([]);
+  const [recentActivities, setRecentActivities] = useState<ActivityItem[]>([]);
   const [pendingPolls, setPendingPolls] = useState<Vote[]>([]);
   const [recentNotice, setRecentNotice] = useState<Notice | null>(null);
   const bannerScrollRef = React.useRef<HTMLDivElement>(null);
@@ -199,118 +129,16 @@ export default function Home() {
 
         setCurrentUser(profile);
 
-        let targetAthleteIds: string[] = []; // For training completion rate
-        let scoreTargetAthleteIds: string[] = []; // For average score
+        let targetAthleteIds: string[] = [];
 
-        if (profile.role === "athlete") {
-          targetAthleteIds = [user.id];
-          scoreTargetAthleteIds = [user.id];
-        } else if (profile.role === "admin") {
-          // Super Admin: Fetch ALL athlete IDs
-          const { data: allAthletes } = await supabase.from("users").select("id").eq("role", "athlete");
-          if (allAthletes) {
-            targetAthleteIds = allAthletes.map((a: any) => a.id);
-            scoreTargetAthleteIds = allAthletes.map((a: any) => a.id);
-          }
-        } else if (profile.role === "coach") {
-          // Coach: Find assigned athletes (for training)
-          if (profile.assigned_athletes) {
-            const names = profile.assigned_athletes.split(',').map((s: string) => s.trim());
-            const { data: athletes } = await supabase.from("users").select("id").in("name", names).eq("role", "athlete");
-            if (athletes) targetAthleteIds = athletes.map((a: any) => a.id);
-          }
-          // Coach: Find branch athletes (for scores)
-          if (profile.role === "headquarter" || profile.role === "office") {
-            const { data: allBranchAthletes } = await supabase.from("users").select("id").eq("role", "athlete");
-            if (allBranchAthletes) {
-              scoreTargetAthleteIds = allBranchAthletes.map((a: any) => a.id);
-            }
-          } else if (profile.branch) {
-            const { data: branchAthletes } = await supabase.from("users").select("id").eq("branch", profile.branch).eq("role", "athlete");
-            if (branchAthletes) {
-              scoreTargetAthleteIds = branchAthletes.map((a: any) => a.id);
-            }
-          }
-          if (scoreTargetAthleteIds.length === 0) {
-            scoreTargetAthleteIds = [...targetAthleteIds];
-          }
+        if (profile.role === "coach" && profile.assigned_athletes) {
+          const names = profile.assigned_athletes.split(',').map((s: string) => s.trim());
+          const { data: athletes } = await supabase.from("users").select("id").in("name", names).eq("role", "athlete");
+          if (athletes) targetAthleteIds = athletes.map((a: any) => a.id);
         }
 
-        // 1. Calculate Average Score
         const todayStr = getKstDateStr();
         const now = new Date();
-        const startOfMonth = getKstDateStr(new Date(now.getFullYear(), now.getMonth(), 1));
-        const endOfMonth = getKstDateStr(new Date(now.getFullYear(), now.getMonth() + 1, 0));
-
-        if (scoreTargetAthleteIds.length > 0) {
-          const { data: scoreData } = await supabase
-            .from("scorecards")
-            .select("total_score")
-            .in("athlete_id", scoreTargetAthleteIds)
-            .eq("hole_count", 18)
-            .gte("round_date", startOfMonth)
-            .lte("round_date", endOfMonth);
-
-          if (scoreData && scoreData.length > 0) {
-            const avg = scoreData.reduce((s: number, x: any) => s + x.total_score, 0) / scoreData.length;
-            setStats(prev => ({ ...prev, avgScore: avg }));
-          }
-        }
-
-        if (targetAthleteIds.length > 0) {
-          // 2. Calculate Today's Training Completion Rate (Average of today's active training progress)
-          const { data: activeTrainings } = await supabase
-            .from("records")
-            .select("total_count, completion_logs, template_settings")
-            .in("user_id", targetAthleteIds)
-            .eq("type", "training")
-            .lte("training_start", todayStr)
-            .gte("training_end", todayStr);
-
-          if (activeTrainings && activeTrainings.length > 0) {
-            let totalProgress = 0;
-            activeTrainings.forEach((train: any) => {
-              let parsedLogs: string[] = [];
-              if (Array.isArray(train.completion_logs)) {
-                parsedLogs = train.completion_logs;
-              } else if (typeof train.completion_logs === 'string') {
-                try {
-                  const parsed = JSON.parse(train.completion_logs);
-                  parsedLogs = Array.isArray(parsed) ? parsed : [];
-                } catch {
-                  parsedLogs = [train.completion_logs as string];
-                }
-              }
-
-              let progressPercent = 0;
-              let reviewSetting = null;
-
-              if (Array.isArray(train.template_settings)) {
-                reviewSetting = train.template_settings.find((s: any) => s.type === "review_scorecard");
-              } else if (typeof train.template_settings === 'string') {
-                try {
-                  const parsedTs = JSON.parse(train.template_settings);
-                  if (Array.isArray(parsedTs)) {
-                    reviewSetting = parsedTs.find((s: any) => s.type === "review_scorecard");
-                  }
-                } catch (e) { }
-              }
-
-              if (reviewSetting) {
-                const completedCount = reviewSetting.completedHoles?.length || 0;
-                progressPercent = Math.min(100, Math.round((completedCount / (train.total_count || 1)) * 100));
-              } else {
-                progressPercent = Math.min(100, Math.round((parsedLogs.length / (train.total_count || 1)) * 100));
-              }
-
-              totalProgress += progressPercent;
-            });
-            const rate = totalProgress / activeTrainings.length;
-            setStats(prev => ({ ...prev, completionRate: Math.round(rate) }));
-          } else {
-            setStats(prev => ({ ...prev, completionRate: "-" }));
-          }
-        }
 
         // Fetch today's records for completion checks
         const { data: todayRecords } = await supabase
@@ -495,13 +323,80 @@ export default function Home() {
         ].sort((a, b) => a.time.localeCompare(b.time));
         setTodayTimeline(timeline);
 
-        const { data: updates } = await supabase
-          .from("records")
-          .select(`id, type, title, created_at, category, users!records_user_id_fkey(name), coach:users!records_coach_id_fkey(name)`)
-          .in("type", ["lesson", "training"])
-          .order("inserted_at", { ascending: false })
-          .limit(5);
-        setRecentUpdates(updates || []);
+        const currentMonthKey = format(now, "yyyy-MM");
+
+        let activityTargetIds: string[] = [];
+        const activityAthletesMap: Record<string, { id: string; name: string }> = {};
+
+        if (profile.role === "athlete") {
+          activityTargetIds = [user.id];
+          activityAthletesMap[user.id] = { id: user.id, name: profile.name || "본인" };
+        } else if (profile.role === "parent") {
+          const { data: children } = await supabase
+            .from("users")
+            .select("id, name")
+            .eq("parent_id", user.id);
+          (children || []).forEach((c: any) => {
+            activityTargetIds.push(c.id);
+            activityAthletesMap[c.id] = { id: c.id, name: c.name };
+          });
+        } else if (profile.role === "trainer" || isTrainerName(profile.name)) {
+          try {
+            const res = await fetch("/api/admin/trainer-assignments", { cache: "no-store" });
+            if (res.ok) {
+              const json = await res.json();
+              const ids: string[] = (json.assignments || [])
+                .filter((a: any) => a.trainer_id === user.id)
+                .map((a: any) => a.athlete_id);
+              if (ids.length > 0) {
+                const { data: athRows } = await supabase
+                  .from("users")
+                  .select("id, name")
+                  .in("id", ids);
+                (athRows || []).forEach((a: any) => {
+                  activityTargetIds.push(a.id);
+                  activityAthletesMap[a.id] = { id: a.id, name: a.name };
+                });
+              }
+            }
+          } catch {}
+        } else if (profile.role === "coach") {
+          try {
+            const monthly = await fetchEffectiveMonthlyAssignments(currentMonthKey);
+            const assignedIds = monthly
+              .filter((m) => m.coach_id === user.id)
+              .map((m) => m.athlete_id);
+            const fallbackIds = assignedIds.length > 0 ? assignedIds : targetAthleteIds;
+            if (fallbackIds.length > 0) {
+              const { data: athRows } = await supabase
+                .from("users")
+                .select("id, name")
+                .in("id", fallbackIds);
+              (athRows || []).forEach((a: any) => {
+                activityTargetIds.push(a.id);
+                activityAthletesMap[a.id] = { id: a.id, name: a.name };
+              });
+            }
+          } catch {}
+        } else {
+          // admin / headquarter / office / head_coach
+          const { data: allAthRows } = await supabase
+            .from("users")
+            .select("id, name")
+            .eq("role", "athlete");
+          (allAthRows || []).forEach((a: any) => {
+            activityTargetIds.push(a.id);
+            activityAthletesMap[a.id] = { id: a.id, name: a.name };
+          });
+        }
+
+        const fetchedActivities = await fetchRecentActivitiesForAthletes(supabase, {
+          targetAthleteIds: activityTargetIds,
+          athletesMap: activityAthletesMap,
+          canLoadFeedback: profile.role !== "athlete" && profile.role !== "parent",
+          limitPerTable: 10,
+        });
+        setRecentActivities(fetchedActivities.slice(0, 5));
 
       } catch (error) {
         console.error("Home initialization failed:", error);
@@ -656,16 +551,16 @@ export default function Home() {
 
       {/* ─── Highlights Banner ─── */}
       {(isLoading || pendingPolls.length > 0 || recentNotice) && (
-        <section className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-[2rem] p-6 shadow-sm overflow-hidden relative min-h-[110px]">
+        <section className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-[2.5rem] py-4 px-6 shadow-sm overflow-hidden relative min-h-[104px] sm:min-h-[113px] flex flex-col justify-center">
           {isLoading ? (
-            <div className="w-full flex items-center justify-center min-h-[62px]">
+            <div className="w-full flex items-center justify-center">
               <div className="w-6 h-6 border-2 border-brand-navy border-t-transparent rounded-full animate-spin" />
             </div>
           ) : (
             <>
               <div
                 ref={bannerScrollRef}
-                className="flex overflow-x-auto snap-x snap-mandatory gap-8 pb-3 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+                className="w-full flex overflow-x-auto snap-x snap-mandatory gap-8 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
                 onScroll={(e) => {
                   const scrollLeft = e.currentTarget.scrollLeft;
                   const width = e.currentTarget.clientWidth;
@@ -676,12 +571,12 @@ export default function Home() {
                 {pendingPolls.map((poll) => (
                   <Link key={poll.id} href={`/admin/polls/${poll.id}`} className="w-full min-w-full snap-center shrink-0 flex justify-between items-center group">
                     <div className="space-y-2 max-w-[75%] pr-4 overflow-hidden">
-                      <h3 className="text-lg font-black text-zinc-900 dark:text-zinc-50 tracking-tight truncate group-hover:text-brand-navy transition-colors">
+                      <h3 className="text-base sm:text-lg font-black text-zinc-900 dark:text-zinc-50 tracking-tight truncate group-hover:text-brand-navy transition-colors">
                         {getPlainText(poll.title)}
                       </h3>
                     </div>
-                    <div className="w-14 h-14 flex items-center justify-center bg-blue-50 dark:bg-blue-900/20 text-blue-500 rounded-2xl shrink-0 group-hover:scale-110 transition-transform">
-                      <BarChart3 size={28} />
+                    <div className="w-12 h-12 flex items-center justify-center bg-blue-50 dark:bg-blue-900/20 text-blue-500 rounded-2xl shrink-0 group-hover:scale-110 transition-transform">
+                      <BarChart3 size={24} />
                     </div>
                   </Link>
                 ))}
@@ -689,12 +584,12 @@ export default function Home() {
                 {recentNotice && (
                   <Link href={`/community/${recentNotice.id}`} className="w-full min-w-full snap-center shrink-0 flex justify-between items-center group">
                     <div className="space-y-2 max-w-[75%] pr-4">
-                      <h3 className="text-lg font-black text-zinc-900 dark:text-zinc-50 tracking-tight line-clamp-1 group-hover:text-emerald-600 transition-colors">
+                      <h3 className="text-base sm:text-lg font-black text-zinc-900 dark:text-zinc-50 tracking-tight line-clamp-1 group-hover:text-emerald-600 transition-colors">
                         {getPlainText(recentNotice.title)}
                       </h3>
                     </div>
-                    <div className="w-14 h-14 flex items-center justify-center bg-emerald-50 dark:bg-emerald-900/20 text-emerald-500 rounded-2xl shrink-0 group-hover:scale-110 transition-transform">
-                      <Bell size={28} />
+                    <div className="w-12 h-12 flex items-center justify-center bg-emerald-50 dark:bg-emerald-900/20 text-emerald-500 rounded-2xl shrink-0 group-hover:scale-110 transition-transform">
+                      <Bell size={24} />
                     </div>
                   </Link>
                 )}
@@ -706,7 +601,7 @@ export default function Home() {
                 if (totalSlides <= 1) return null;
 
                 return (
-                  <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-1.5 cursor-pointer">
+                  <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-1.5 cursor-pointer">
                     {Array.from({ length: totalSlides }).map((_, idx) => (
                       <button
                         key={idx}
@@ -755,64 +650,70 @@ export default function Home() {
               </span>
             </div>
           </Link>
-
-          <div className="block bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm">
-            <div className="flex items-center gap-2 mb-2">
-              <div className="w-8 h-8 rounded-full bg-zinc-50 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 shrink-0">
-                <Dumbbell size={16} />
-              </div>
-              <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300">훈련</span>
-            </div>
-            <div className="flex items-baseline justify-between">
-              <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 pl-[40px]">오늘까지의 훈련 완료율</span>
-              <span className="text-[20px] sm:text-[26px] font-black text-zinc-900 dark:text-zinc-50">
-                {isLoading ? (
-                  <div className="w-5 h-5 border-2 border-brand-navy border-t-transparent rounded-full animate-spin inline-block ml-2" />
-                ) : (
-                  stats.completionRate === "-" ? "-" : `${stats.completionRate}%`
-                )}
-              </span>
-            </div>
-          </div>
-
-          <Link href="/scores" className="block bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all group">
-            <div className="flex items-center gap-2 mb-2">
-              <div className="w-8 h-8 rounded-full bg-zinc-50 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 shrink-0">
-                <Flag size={16} />
-              </div>
-              <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300">스코어</span>
-            </div>
-            <div className="flex items-baseline justify-between">
-              <span className="text-[10px] font-bold text-zinc-500 dark:text-zinc-400 pl-[40px]">{new Date().getMonth() + 1}월 평균 스코어</span>
-              <span className="text-[20px] sm:text-[26px] font-black text-zinc-900 dark:text-zinc-50 group-hover:text-brand-navy transition-colors">
-                {isLoading ? (
-                  <div className="w-5 h-5 border-2 border-brand-navy border-t-transparent rounded-full animate-spin inline-block ml-2" />
-                ) : (
-                  `${stats.avgScore ? stats.avgScore.toFixed(1) : "--"}타`
-                )}
-              </span>
-            </div>
-          </Link>
         </div>
       </div>
 
-      <section className="space-y-6">
-        <div className="flex items-center justify-between px-2">
-          <SectionTitle>최근 업데이트</SectionTitle>
+      <section className="space-y-3">
+        <div className="flex items-center gap-2 px-1">
+          <Calendar size={18} className="text-sky-500" />
+          <SectionTitle>최근 활동 내역</SectionTitle>
         </div>
-        <div className="flex gap-4 overflow-x-auto pb-6 scrollbar-hide px-2 -mx-2">
-          {isLoading ? (
-            <div className="w-full py-10 flex items-center justify-center">
-              <div className="w-6 h-6 border-2 border-brand-navy border-t-transparent rounded-full animate-spin" />
-            </div>
-          ) : recentUpdates.length > 0 ? (
-            recentUpdates.map(u => (
-              <FeedCard key={u.id} item={u} />
-            ))
-          ) : (
-            <p className="text-sm text-zinc-400 py-10 w-full text-center">최근 활동이 없습니다.</p>
-          )}
-        </div>
+
+        {isLoading ? (
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] py-10 flex items-center justify-center">
+            <div className="w-6 h-6 border-2 border-brand-navy border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : recentActivities.length > 0 ? (
+          <div className="grid grid-cols-1 gap-3">
+            {recentActivities.map((item) => {
+              const meta = ACTIVITY_KIND_META[item.kind];
+              const Icon = meta.icon;
+              return (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  className="block w-full text-left bg-white dark:bg-zinc-900 rounded-[2.5rem] border border-zinc-100 dark:border-zinc-800 py-4 px-6 shadow-sm hover:border-brand-navy/30 hover:shadow-md transition-all group"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div
+                        className={cn(
+                          "w-8 h-8 rounded-full flex items-center justify-center shrink-0",
+                          meta.iconBg,
+                          meta.iconColor
+                        )}
+                      >
+                        <Icon size={16} />
+                      </div>
+                      <span className="text-sm font-bold text-zinc-600 dark:text-zinc-300 truncate">
+                        {item.kindLabel}
+                      </span>
+                      {item.kind === "analysis" && item.categoryLabel && (
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800/60 shrink-0">
+                          {item.categoryLabel}
+                        </span>
+                      )}
+                    </div>
+                    <ChevronRight size={15} className="text-zinc-400 shrink-0" />
+                  </div>
+
+                  <div className="flex gap-3 mt-3 items-end justify-between">
+                    <span className="flex-1 text-[13px] sm:text-sm font-medium text-zinc-600 dark:text-zinc-300 line-clamp-2 leading-snug pl-[40px] text-left">
+                      {item.body || item.title}
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-zinc-500 dark:text-zinc-400 shrink-0">
+                      {item.dateLabel} · {item.athleteName}
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] py-10 text-center text-sm text-zinc-400">
+            최근 활동 내역이 없습니다.
+          </div>
+        )}
       </section>
       {/* ─── Shortcut Management Modal ─── */}
       {isShortcutModalOpen && (

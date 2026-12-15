@@ -15,7 +15,8 @@ import {
     Vote as VoteIcon,
     AlertCircle,
     CheckCircle2,
-    SlidersHorizontal
+    SlidersHorizontal,
+    X,
 } from "lucide-react";
 import {
     getPolls,
@@ -26,8 +27,6 @@ import {
     VoteStatus
 } from "@/lib/vote-sync";
 import { cn } from "@/lib/utils";
-import { DatePickerInput } from "@/components/ui/DatePickerInput";
-import { DatePresets, DatePresetType } from "@/components/ui/DatePresets";
 import { createClient } from "@/lib/supabase/client";
 
 export default function VoteListPage() {
@@ -40,10 +39,8 @@ export default function VoteListPage() {
     const [displayLimit, setDisplayLimit] = useState(20);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState("");
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [activeFilter, setActiveFilter] = useState<VoteType | "all">("all");
-    const [startDate, setStartDate] = useState("");
-    const [endDate, setEndDate] = useState("");
-    const [activePreset, setActivePreset] = useState<DatePresetType>("custom");
     const [userRole, setUserRole] = useState<string | null>(null);
     const [userBranch, setUserBranch] = useState<string | null>(null);
     const [userId, setUserId] = useState<string | null>(null);
@@ -145,9 +142,6 @@ export default function VoteListPage() {
                 query = query.or(`title.ilike.%${searchTerm}%`);
             }
 
-            if (startDate) query = query.gte("start_date", startDate);
-            if (endDate) query = query.lte("end_date", endDate);
-
             query = query
                 .order("is_important", { ascending: false, nullsFirst: false })
                 .order("status", { ascending: false })
@@ -189,7 +183,7 @@ export default function VoteListPage() {
         }, 300);
 
         return () => clearTimeout(debounceTimer);
-    }, [activeFilter, searchTerm, startDate, endDate, displayLimit, userLoaded, userRole, userBranch, userId]);
+    }, [activeFilter, searchTerm, displayLimit, userLoaded, userRole, userBranch, userId]);
 
     // Client side filtering is now replaced by server-side filtering
 
@@ -230,6 +224,37 @@ export default function VoteListPage() {
                         작성
                     </button>
                 )}
+            </div>
+
+            {/* ── Type Filters (Below Header) ── */}
+            <div className="flex flex-nowrap gap-2 mb-6 overflow-x-auto pb-1 scrollbar-hide px-1">
+                <button
+                    onClick={() => setActiveFilter("all")}
+                    className={cn(
+                        "whitespace-nowrap shrink-0 px-4 py-1.5 rounded-full text-sm font-semibold transition-all border",
+                        activeFilter === "all"
+                            ? "bg-brand-navy text-white border-brand-navy shadow-md"
+                            : "bg-white dark:bg-zinc-900 text-zinc-500 border-zinc-200 dark:border-zinc-800 hover:border-brand-navy/50"
+                    )}
+                >
+                    전체
+                </button>
+                {(Object.entries(VOTE_TYPE_LABELS) as [VoteType, string][])
+                    .filter(([key]) => key !== "all")
+                    .map(([key, label]) => (
+                        <button
+                            key={key}
+                            onClick={() => setActiveFilter(key)}
+                            className={cn(
+                                "whitespace-nowrap shrink-0 px-4 py-1.5 rounded-full text-sm font-semibold transition-all border",
+                                activeFilter === key
+                                    ? "bg-brand-navy text-white border-brand-navy shadow-md"
+                                    : "bg-white dark:bg-zinc-900 text-zinc-500 border-zinc-200 dark:border-zinc-800 hover:border-brand-navy/50"
+                            )}
+                        >
+                            {label}
+                        </button>
+                    ))}
             </div>
 
 
@@ -375,52 +400,8 @@ export default function VoteListPage() {
                 </section>
             )}
 
-            {/* ── Search UI Box ── */}
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 mt-6 mb-6 shadow-sm space-y-3">
-                {/* Date Line */}
-                <div className="flex items-center gap-3">
-                    <label className="w-16 shrink-0 text-center text-[13px] font-bold text-zinc-700 dark:text-zinc-300">
-                        투표 일자
-                    </label>
-                    <div className="flex items-center gap-1 flex-1">
-                        <div className="relative flex-1">
-                            <DatePickerInput
-                                value={startDate}
-                                onChange={(e) => { setStartDate(e.target.value); setActivePreset("custom"); }}
-                                className="w-full px-4 py-2 bg-transparent dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-[13px] focus:outline-none focus:ring-2 focus:ring-brand-navy/20 cursor-pointer text-center"
-                            />
-                        </div>
-                        <span className="text-zinc-400 text-xs">~</span>
-                        <div className="relative flex-1">
-                            <DatePickerInput
-                                value={endDate}
-                                onChange={(e) => { setEndDate(e.target.value); setActivePreset("custom"); }}
-                                className="w-full px-4 py-2 bg-transparent dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-[13px] focus:outline-none focus:ring-2 focus:ring-brand-navy/20 cursor-pointer text-center"
-                            />
-                        </div>
-                    </div>
-                </div>
-
-                {/* Search Line */}
-                <div className="flex items-center gap-3">
-                    <label className="w-16 shrink-0 text-center text-[13px] font-bold text-zinc-700 dark:text-zinc-300">
-                        투표 검색
-                    </label>
-                    <div className="relative flex-1">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={14} />
-                        <input
-                            type="text"
-                            placeholder="작성자 또는 투표 제목 검색..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full pl-9 pr-4 py-2 bg-transparent dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl text-[13px] focus:outline-none focus:ring-2 focus:ring-brand-navy/20"
-                        />
-                    </div>
-                </div>
-            </div>
-
             {/* ── Vote List section ── */}
-            <section>
+            <section className="mt-6">
                 <div className="flex items-center justify-between mb-4 px-1">
                     <div className="flex items-center gap-2">
                         <SlidersHorizontal size={18} className="text-brand-navy dark:text-brand-navy-light" />
@@ -432,46 +413,42 @@ export default function VoteListPage() {
                         </span>
                     </div>
 
-                    <DatePresets
-                        activePreset={activePreset}
-                        onPresetChange={(start, end, preset) => {
-                            setStartDate(start);
-                            setEndDate(end);
-                            setActivePreset(preset);
-                        }}
-                    />
-                </div>
-
-                {/* ── Type Filters (Moved to Search Results) ── */}
-                <div className="flex flex-nowrap gap-2 mb-4 overflow-x-auto pb-2 scrollbar-hide px-1">
                     <button
-                        onClick={() => setActiveFilter("all")}
+                        type="button"
+                        onClick={() => setIsSearchOpen((prev) => !prev)}
                         className={cn(
-                            "whitespace-nowrap shrink-0 px-4 py-1.5 rounded-full text-sm font-semibold transition-all border",
-                            activeFilter === "all"
-                                ? "bg-brand-navy text-white border-brand-navy shadow-md"
-                                : "bg-white dark:bg-zinc-900 text-zinc-500 border-zinc-200 dark:border-zinc-800 hover:border-brand-navy/50"
+                            "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all shadow-sm shrink-0 cursor-pointer",
+                            isSearchOpen || searchTerm
+                                ? "bg-brand-navy border-brand-navy text-white"
+                                : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300"
                         )}
                     >
-                        전체
+                        <Search size={14} />
+                        검색
                     </button>
-                    {(Object.entries(VOTE_TYPE_LABELS) as [VoteType, string][])
-                        .filter(([key]) => key !== "all")
-                        .map(([key, label]) => (
-                            <button
-                                key={key}
-                                onClick={() => setActiveFilter(key)}
-                                className={cn(
-                                    "whitespace-nowrap shrink-0 px-4 py-1.5 rounded-full text-sm font-semibold transition-all border",
-                                    activeFilter === key
-                                        ? "bg-brand-navy text-white border-brand-navy shadow-md"
-                                        : "bg-white dark:bg-zinc-900 text-zinc-500 border-zinc-200 dark:border-zinc-800 hover:border-brand-navy/50"
-                                )}
-                            >
-                                {label}
-                            </button>
-                        ))}
                 </div>
+
+                {(isSearchOpen || searchTerm) && (
+                    <div className="relative mb-4">
+                        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <input
+                            type="text"
+                            placeholder="작성자 또는 투표 제목 검색..."
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            className="w-full pl-10 pr-9 py-2.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/30 shadow-sm"
+                        />
+                        {searchTerm && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchTerm("")}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                            >
+                                <X size={15} />
+                            </button>
+                        )}
+                    </div>
+                )}
 
                 <div className="mt-2">
                     {polls.length > 0 ? (

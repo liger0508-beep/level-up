@@ -9,34 +9,27 @@ import {
     ChevronLeft,
     ChevronRight,
     SlidersHorizontal,
-    Megaphone
+    Megaphone,
+    X,
 } from "lucide-react";
 import { Journal, JournalType, JOURNAL_TYPE_LABELS, getPlainText, JOURNAL_TYPE_COLORS, fetchJournals } from "@/lib/journal-sync";
 import { JournalTable } from "@/components/training-journal/JournalTable";
 import { cn } from "@/lib/utils";
-import { DatePickerInput } from "@/components/ui/DatePickerInput";
-import { DatePresets, DatePresetType } from "@/components/ui/DatePresets";
 import { createClient } from "@/lib/supabase/client";
 
-import { PageTitle, SectionTitle, LabelText } from "@/components/ui/Typography";
+import { PageTitle, SectionTitle } from "@/components/ui/Typography";
 
 export default function TrainingJournalPage() {
     const [activeType, setActiveType] = useState<JournalType>("all");
     const [searchQuery, setSearchQuery] = useState("");
-    const [startDate, setStartDate] = useState("");
-    const [endDate, setEndDate] = useState("");
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [displayLimit, setDisplayLimit] = useState(20);
-    const [activePreset, setActivePreset] = useState<DatePresetType>("custom");
     const [allJournals, setAllJournals] = useState<Journal[]>([]);
     const [recentJournals, setRecentJournals] = useState<Journal[]>([]);
     const [totalJournalCount, setTotalJournalCount] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
     const [viewMode, setViewMode] = useState<"list" | "content">("list");
 
-    const [allAthletes, setAllAthletes] = useState<string[]>([]);
-    const [selectedPlayers, setSelectedPlayers] = useState<Set<string>>(new Set());
-    const [selectAll, setSelectAll] = useState(true);
-    const [playerSearchQuery, setPlayerSearchQuery] = useState("");
     const [userRole, setUserRole] = useState("athlete");
 
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -87,20 +80,8 @@ export default function TrainingJournalPage() {
                                     const parsed = JSON.parse(stored);
                                     if (parsed.activeType !== undefined) setActiveType(parsed.activeType);
                                     if (parsed.searchQuery !== undefined) setSearchQuery(parsed.searchQuery);
-                                    if (parsed.startDate !== undefined) setStartDate(parsed.startDate);
-                                    if (parsed.endDate !== undefined) setEndDate(parsed.endDate);
-                                    if (parsed.activePreset !== undefined) setActivePreset(parsed.activePreset);
                                     if (parsed.displayLimit !== undefined) setDisplayLimit(parsed.displayLimit);
                                     if (parsed.viewMode !== undefined) setViewMode(parsed.viewMode);
-                                    if (parsed.selectAll !== undefined) {
-                                        initialSelectAll = parsed.selectAll;
-                                        setSelectAll(parsed.selectAll);
-                                    }
-                                    if (initialSelectAll) {
-                                        initialSelected = new Set(athleteNames);
-                                    } else if (parsed.selectedPlayers) {
-                                        initialSelected = new Set(parsed.selectedPlayers);
-                                    }
                                 } catch (e) { }
                             }
                             setTimeout(() => sessionStorage.removeItem("gla_journal_keep_alive"), 100);
@@ -109,7 +90,6 @@ export default function TrainingJournalPage() {
                             sessionStorage.removeItem("gla_journal_scroll");
                         }
                     }
-                    setSelectedPlayers(initialSelected);
                 }
             }
 
@@ -157,20 +137,9 @@ export default function TrainingJournalPage() {
             if (userRole === 'athlete') {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (user) query = query.eq("user_id", user.id);
-            } else {
-                if (!selectAll && selectedPlayers.size > 0) {
-                    const { data: usersData } = await supabase.from("users").select("id").in("name", Array.from(selectedPlayers));
-                    const userIds = usersData?.map((u: any) => u.id) || [];
-                    if (userIds.length > 0) query = query.in("user_id", userIds);
-                    else query = query.eq("user_id", "00000000-0000-0000-0000-000000000000");
-                } else if (!selectAll && selectedPlayers.size === 0) {
-                    query = query.eq("user_id", "00000000-0000-0000-0000-000000000000");
-                }
             }
 
             if (activeType !== "all") query = query.eq("category", activeType);
-            if (startDate) query = query.gte("training_start", startDate);
-            if (endDate) query = query.lte("training_start", endDate);
 
             if (searchQuery) {
                 query = query.or(`title.ilike.%${searchQuery}%,content.ilike.%${searchQuery}%`);
@@ -193,22 +162,18 @@ export default function TrainingJournalPage() {
         }, 300);
         return () => clearTimeout(debounceTimer);
 
-    }, [userRole, activeType, searchQuery, startDate, endDate, selectAll, selectedPlayers, displayLimit, allAthletes.length, isLoading]);
+    }, [userRole, activeType, searchQuery, displayLimit, isLoading]);
 
     // Save filter state
     useEffect(() => {
-        if (allAthletes.length === 0) return;
+        if (isLoading) return;
         sessionStorage.setItem("gla_journal_filter", JSON.stringify({
             activeType,
             searchQuery,
-            startDate,
-            endDate,
-            activePreset,
             displayLimit,
-            selectAll,
-            selectedPlayers: Array.from(selectedPlayers)
+            viewMode,
         }));
-    }, [activeType, searchQuery, startDate, endDate, activePreset, displayLimit, selectAll, selectedPlayers, allAthletes]);
+    }, [activeType, searchQuery, displayLimit, viewMode, isLoading]);
 
     // Scroll state management
     useEffect(() => {
@@ -239,45 +204,6 @@ export default function TrainingJournalPage() {
             });
         }
     };
-
-    const togglePlayer = (name: string) => {
-        setSelectedPlayers((prev) => {
-            let next: Set<string>;
-
-            if (selectAll) {
-                next = new Set([name]);
-                setSelectAll(false);
-            } else {
-                next = new Set(prev);
-                if (next.has(name)) {
-                    next.delete(name);
-                } else {
-                    next.add(name);
-                }
-            }
-
-            if (next.size === 0 || next.size === allAthletes.length) {
-                setSelectAll(true);
-                return new Set(allAthletes);
-            }
-
-            return next;
-        });
-
-        setPlayerSearchQuery("");
-    };
-
-    const visiblePlayersArr = useMemo(() => {
-        const queryMatches = playerSearchQuery
-            ? allAthletes.filter((p) => p.toLowerCase().includes(playerSearchQuery.toLowerCase()))
-            : [];
-
-        if (selectAll && !playerSearchQuery) return [];
-
-        const selectedList = selectAll ? [] : Array.from(selectedPlayers);
-        const combined = new Set([...selectedList, ...queryMatches]);
-        return Array.from(combined);
-    }, [playerSearchQuery, allAthletes, selectAll, selectedPlayers]);
 
     // Client side filtering is now replaced by server-side filtering
 
@@ -380,108 +306,6 @@ export default function TrainingJournalPage() {
                 </div>
             </div>
 
-            {/* ── Filter Bar ── */}
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 mb-6 shadow-sm">
-                <div className="flex items-center gap-2">
-                    <LabelText className="w-16 shrink-0 text-center">
-                        일자
-                    </LabelText>
-                    <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                        <DatePickerInput
-                            value={startDate}
-                            onClick={(e) => (e.target as any).showPicker?.()}
-                            onChange={(e) => { setStartDate(e.target.value); setActivePreset("custom"); }}
-                            className="flex-1 min-w-0 px-2 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-[13px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all text-center cursor-pointer"
-                        />
-                        <span className="text-zinc-400 shrink-0 text-xs">~</span>
-                        <DatePickerInput
-                            value={endDate}
-                            onClick={(e) => (e.target as any).showPicker?.()}
-                            onChange={(e) => { setEndDate(e.target.value); setActivePreset("custom"); }}
-                            className="flex-1 min-w-0 px-2 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-[13px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all text-center cursor-pointer"
-                        />
-                    </div>
-                    {(startDate || endDate) && (
-                        <button
-                            onClick={() => { setStartDate(""); setEndDate(""); setActivePreset(undefined as any); }}
-                            className="shrink-0 px-2 text-xs font-bold text-zinc-400 hover:text-zinc-600 transition-colors"
-                        >
-                            초기화
-                        </button>
-                    )}
-                </div>
-
-                {['coach', 'admin', 'office', 'headquarter', 'total', 'superadmin'].includes(userRole) ? (
-                    <>
-                        {/* ── Player Search ── */}
-                        <div className="flex items-center gap-2 mt-3">
-                            <LabelText className="w-16 shrink-0 text-center">
-                                선수 검색
-                            </LabelText>
-                            <div className="relative flex-1">
-                                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                                <input
-                                    type="text"
-                                    placeholder="선수 검색..."
-                                    value={playerSearchQuery}
-                                    onChange={(e) => setPlayerSearchQuery(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' && playerSearchQuery.trim()) {
-                                            const match = allAthletes.find((p) =>
-                                                p.toLowerCase().includes(playerSearchQuery.toLowerCase())
-                                            );
-                                            if (match) togglePlayer(match);
-                                        }
-                                    }}
-                                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all"
-                                />
-                            </div>
-                        </div>
-
-                        {/* ── Player Chips ── */}
-                        {visiblePlayersArr.length > 0 && (
-                            <div className="flex flex-wrap gap-2 mt-3 max-h-32 overflow-y-auto pr-1 custom-scrollbar" style={{ paddingLeft: '88px' }}>
-                                {visiblePlayersArr.map((name) => {
-                                    const isSelected = selectedPlayers.has(name);
-                                    return (
-                                        <button
-                                            key={name}
-                                            onClick={() => togglePlayer(name)}
-                                            className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all duration-200 shrink-0
-                                                ${isSelected
-                                                    ? "bg-brand-navy/10 text-brand-navy border-brand-navy dark:bg-brand-navy/30 dark:text-white"
-                                                    : "bg-white dark:bg-zinc-800 text-zinc-400 border-zinc-200 dark:border-zinc-700 hover:border-brand-navy"
-                                                }`}
-                                        >
-                                            {name}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </>
-                ) : (
-                    <>
-                        {/* ── Content Search ── */}
-                        <div className="flex items-center gap-2 mt-3">
-                            <LabelText className="w-16 shrink-0 text-center">
-                                검색
-                            </LabelText>
-                            <div className="relative flex-1">
-                                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                                <input
-                                    type="text"
-                                    placeholder="제목 또는 내용 검색..."
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all"
-                                />
-                            </div>
-                        </div>
-                    </>
-                )}
-            </div>
-
             {/* ── Journal List section ── */}
             <section>
                 <div className="flex items-center justify-between mb-4 px-1">
@@ -515,15 +339,42 @@ export default function TrainingJournalPage() {
                         </div>
                     </div>
 
-                    <DatePresets
-                        activePreset={activePreset}
-                        onPresetChange={(start, end, preset) => {
-                            setStartDate(start);
-                            setEndDate(end);
-                            setActivePreset(preset);
-                        }}
-                    />
+                    <button
+                        type="button"
+                        onClick={() => setIsSearchOpen((prev) => !prev)}
+                        className={cn(
+                            "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all shadow-sm shrink-0 cursor-pointer",
+                            isSearchOpen || searchQuery
+                                ? "bg-brand-navy border-brand-navy text-white"
+                                : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300"
+                        )}
+                    >
+                        <Search size={14} />
+                        검색
+                    </button>
                 </div>
+
+                {(isSearchOpen || searchQuery) && (
+                    <div className="relative mb-4">
+                        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <input
+                            type="text"
+                            placeholder="제목 또는 내용 검색..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className="w-full pl-10 pr-9 py-2.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/30 shadow-sm"
+                        />
+                        {searchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchQuery("")}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                            >
+                                <X size={15} />
+                            </button>
+                        )}
+                    </div>
+                )}
 
                 <div className="md:bg-white md:dark:bg-zinc-900 md:border md:border-zinc-200 md:dark:border-zinc-800 md:rounded-2xl md:p-5 md:shadow-sm md:overflow-hidden min-h-[300px] mt-2">
                     {allJournals.length > 0 ? (

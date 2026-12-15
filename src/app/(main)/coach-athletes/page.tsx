@@ -704,9 +704,15 @@ export default function CoachAthletesPage() {
   }, [initLoading, targetAthleteIds, athletesMap, selectedAthleteId, viewMode]);
 
   const visibleActivities = useMemo(() => {
-    if (selectedKind === "all") return activities;
-    return activities.filter((item) => item.kind === selectedKind);
-  }, [activities, selectedKind]);
+    const base = selectedKind === "all" ? activities : activities.filter((item) => item.kind === selectedKind);
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter((item) =>
+      [item.athleteName, item.title, item.body].some((field) =>
+        (field || "").toLowerCase().includes(q)
+      )
+    );
+  }, [activities, selectedKind, searchQuery]);
 
   if (initLoading) {
     return (
@@ -726,81 +732,6 @@ export default function CoachAthletesPage() {
             <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-50 tracking-tight">
               Board
             </h1>
-          </div>
-
-          <div ref={searchContainerRef} className="relative flex items-center justify-end">
-            {!searchOpen ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchOpen(true);
-                  setTimeout(() => searchInputRef.current?.focus(), 0);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-semibold bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 shadow-sm transition-all cursor-pointer"
-              >
-                <Search size={14} />
-                검색
-              </button>
-            ) : (
-              <div className="flex items-center gap-1.5 bg-white dark:bg-zinc-900 border border-brand-navy/40 dark:border-brand-navy-light/40 rounded-full px-3 py-1.5 shadow-sm w-52 sm:w-64">
-                <Search size={14} className="text-zinc-400 shrink-0" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") {
-                      setSearchOpen(false);
-                      setSearchQuery("");
-                    } else if (e.key === "Enter" && searchResults.length > 0) {
-                      e.preventDefault();
-                      const first = searchResults[0];
-                      handleSelectSearchedAthlete(first.athlete.id, first.coachId);
-                    }
-                  }}
-                  placeholder="선수명 입력"
-                  className="w-full bg-transparent text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setSearchOpen(false);
-                  }}
-                  className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer shrink-0"
-                  aria-label="검색 닫기"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            )}
-
-            {searchOpen && searchQuery.trim().length > 0 && (
-              <div className="absolute right-0 top-full mt-2 w-60 sm:w-72 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-xl z-30 max-h-72 overflow-y-auto py-1.5">
-                {searchResults.length > 0 ? (
-                  searchResults.map(({ athlete, coachId, coachName }) => (
-                    <button
-                      key={athlete.id}
-                      type="button"
-                      onClick={() => handleSelectSearchedAthlete(athlete.id, coachId)}
-                      className="w-full px-3.5 py-2 text-left text-sm flex items-center justify-between hover:bg-zinc-50 dark:hover:bg-zinc-800/70 transition-colors cursor-pointer"
-                    >
-                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                        {athlete.name}
-                      </span>
-                      {coachName && (
-                        <span className="text-xs text-zinc-400">{coachName}</span>
-                      )}
-                    </button>
-                  ))
-                ) : (
-                  <p className="px-3.5 py-3 text-xs text-zinc-400 text-center">
-                    일치하는 선수가 없습니다.
-                  </p>
-                )}
-              </div>
-            )}
           </div>
         </div>
 
@@ -876,12 +807,86 @@ export default function CoachAthletesPage() {
         {/* 3. Dashboard Content */}
         {selectedAthleteId === "all" && assignedAthletes.length > 0 ? (
           <section className="space-y-3">
-            <div className="flex items-center gap-2 px-1">
-              <Calendar size={18} className="text-sky-500" />
-              <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
-                최근 활동 내역
-              </h3>
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="flex items-center gap-2">
+                <Calendar size={18} className="text-sky-500" />
+                <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
+                  최근 활동 내역
+                </h3>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchOpen((prev) => {
+                    const next = !prev;
+                    if (next) setTimeout(() => searchInputRef.current?.focus(), 0);
+                    return next;
+                  });
+                }}
+                className={cn(
+                  "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all shadow-sm shrink-0 cursor-pointer",
+                  searchOpen || searchQuery
+                    ? "bg-brand-navy border-brand-navy text-white"
+                    : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300"
+                )}
+              >
+                <Search size={14} />
+                검색
+              </button>
             </div>
+
+            {(searchOpen || searchQuery) && (
+              <div ref={searchContainerRef} className="space-y-2">
+                <div className="relative">
+                  <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setSearchOpen(false);
+                        setSearchQuery("");
+                      } else if (e.key === "Enter" && searchResults.length > 0) {
+                        e.preventDefault();
+                        const first = searchResults[0];
+                        handleSelectSearchedAthlete(first.athlete.id, first.coachId);
+                      }
+                    }}
+                    placeholder="선수명 검색..."
+                    className="w-full pl-10 pr-9 py-2.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/30 shadow-sm"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+                      aria-label="검색어 지우기"
+                    >
+                      <X size={15} />
+                    </button>
+                  )}
+                </div>
+
+                {searchQuery.trim().length > 0 && searchResults.length > 0 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5">
+                    {searchResults.map(({ athlete, coachId, coachName }) => (
+                      <button
+                        key={athlete.id}
+                        type="button"
+                        onClick={() => handleSelectSearchedAthlete(athlete.id, coachId)}
+                        className="shrink-0 inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-brand-navy hover:text-brand-navy transition-colors cursor-pointer"
+                      >
+                        <span>{athlete.name}</span>
+                        {coachName && <span className="text-[10px] text-zinc-400">({coachName})</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {feedLoading ? (
               <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-[2rem] py-14 flex items-center justify-center">

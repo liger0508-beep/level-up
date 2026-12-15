@@ -81,6 +81,7 @@ export function ScheduleCalendar({ events, onSelectEvent, onSelectSlot, onAddEve
     const [userFilter, setUserFilter] = useState<UserFilter>("all");
     const [typeFilter, setTypeFilter] = useState<EventTypeFilter>("all");
     const [searchQuery, setSearchQuery] = useState("");
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [hasMounted, setHasMounted] = useState(false);
 
     React.useEffect(() => {
@@ -131,7 +132,14 @@ export function ScheduleCalendar({ events, onSelectEvent, onSelectSlot, onAddEve
 
     // Grouping logic for coach view
     const displayEvents = useMemo(() => {
-        const rawEvents = getEventsForDay(selectedDate);
+        const q = searchQuery.trim().toLowerCase();
+        const rawEvents = getEventsForDay(selectedDate).filter((e) => {
+            if (!q) return true;
+            const player = (e.participantName || "").toLowerCase();
+            const coach = (e.coachName === "성시우" ? "성시우 감독" : (e.coachName || "")).toLowerCase();
+            const title = (e.title || "").toLowerCase();
+            return player.includes(q) || coach.includes(q) || title.includes(q);
+        });
         if (currentRole !== "coach") return rawEvents.map(e => ({ ...e, groupCount: 1 }));
 
         const grouped: (ScheduleEvent & { groupCount: number })[] = [];
@@ -166,23 +174,7 @@ export function ScheduleCalendar({ events, onSelectEvent, onSelectSlot, onAddEve
         });
 
         return grouped;
-    }, [selectedDate, filteredEvents, currentRole]);
-
-    const upcomingSearchEvents = useMemo(() => {
-        const todayStr = getKstDateStr();
-        const q = searchQuery.trim().toLowerCase();
-        return filteredEvents
-            .filter((e) => {
-                if (getKstDateStr(e.start) < todayStr) return false;
-                if (!q) return true;
-                const player = (e.participantName || "").toLowerCase();
-                const coach = (e.coachName === "성시우" ? "성시우 감독" : (e.coachName || "")).toLowerCase();
-                const title = (e.title || "").toLowerCase();
-                return player.includes(q) || coach.includes(q) || title.includes(q);
-            })
-            .sort((a, b) => a.start.getTime() - b.start.getTime())
-            .map((e) => ({ ...e, groupCount: 1 }));
-    }, [filteredEvents, searchQuery]);
+    }, [selectedDate, filteredEvents, currentRole, searchQuery]);
 
     const headerLabel = useMemo(() => {
         if (view === "month") {
@@ -193,12 +185,6 @@ export function ScheduleCalendar({ events, onSelectEvent, onSelectSlot, onAddEve
     }, [view, currentDate]);
 
     const WEEK_DAYS = ["일", "월", "화", "수", "목", "금", "토"];
-
-    const VIEW_TABS: { key: CalendarView; label: string }[] = [
-        { key: "month", label: "월간" },
-        { key: "week", label: "주간" },
-        { key: "search", label: "검색" },
-    ];
 
     const USER_TABS: { key: UserFilter; label: string }[] = [
         { key: "me", label: "본인" },
@@ -322,69 +308,8 @@ export function ScheduleCalendar({ events, onSelectEvent, onSelectSlot, onAddEve
                 </div>
             )}
 
-            {/* View Switch Row (+ Search Input when Search tab is active) */}
-            {!hideFilters && (
-                <div className="flex flex-wrap items-center justify-between gap-2.5 mb-1">
-                    <div className="flex bg-transparent dark:bg-zinc-800 rounded-lg p-0.5 border border-zinc-200 dark:border-zinc-700 shrink-0">
-                        {VIEW_TABS.map(({ key, label }) => (
-                            <button key={key} type="button" onClick={() => setView(key)}
-                                className={cn("px-3 py-1.5 rounded-md text-xs font-medium transition-all cursor-pointer",
-                                    view === key ? "bg-brand-navy text-white shadow-sm" : "text-zinc-500 dark:text-zinc-400"
-                                )}>{label}</button>
-                        ))}
-                    </div>
-
-                    {view === "search" && (
-                        <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
-                            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none" />
-                            <input
-                                type="text"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="선수명 또는 코치명 검색..."
-                                className="w-full pl-9 pr-8 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs sm:text-sm text-zinc-800 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/40"
-                            />
-                            {searchQuery && (
-                                <button
-                                    type="button"
-                                    onClick={() => setSearchQuery("")}
-                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600"
-                                >
-                                    <X size={14} />
-                                </button>
-                            )}
-                        </div>
-                    )}
-                </div>
-            )}
-
-            {view === "search" ? (
-                <div className="mt-2">
-                    <div className="mb-4 px-1 flex items-center justify-between">
-                        <div className="flex items-baseline gap-2">
-                            <span className="font-bold text-lg text-zinc-900 dark:text-zinc-50">
-                                오늘 이후 예약 일정
-                            </span>
-                            <span className="text-xs text-zinc-400">{upcomingSearchEvents.length}건</span>
-                        </div>
-                    </div>
-
-                    <div className="flex flex-col gap-2.5">
-                        {upcomingSearchEvents.length === 0 ? (
-                            <div className="py-12 text-center text-zinc-400 text-sm font-medium bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800">
-                                {searchQuery.trim()
-                                    ? `"${searchQuery.trim()}"에 해당하는 오늘 이후 예약이 없습니다.`
-                                    : "오늘 이후 등록된 예약 일정이 없습니다."}
-                            </div>
-                        ) : (
-                            upcomingSearchEvents.map((event) => renderEventCard(event, true))
-                        )}
-                    </div>
-                </div>
-            ) : (
-                <>
-                    {/* Centered Navigation Row */}
-                    <div className="flex items-center justify-center gap-4 py-2">
+            {/* Centered Navigation Row */}
+            <div className="flex items-center justify-center gap-4 py-2">
                         <button type="button" onClick={() => navigate("prev")} className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
                             <ChevronLeft size={20} />
                         </button>
@@ -437,23 +362,61 @@ export function ScheduleCalendar({ events, onSelectEvent, onSelectSlot, onAddEve
                     </div>
 
                     <div className="mt-8">
-                        <div className="mb-4 px-1 flex items-center justify-between">
+                        <div className="mb-4 px-1 flex items-center justify-between gap-2">
                             <div className="flex items-baseline gap-2">
                                 <span className="font-bold text-lg text-zinc-900 dark:text-zinc-50">{format(selectedDate, "M월 d일 (EEE)", { locale: ko })} 일정</span>
                                 <span className="text-xs text-zinc-400">{displayEvents.length}건</span>
                             </div>
+
+                            {!hideFilters && (
+                                <button
+                                    type="button"
+                                    onClick={() => setIsSearchOpen((prev) => !prev)}
+                                    className={cn(
+                                        "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all shadow-sm shrink-0 cursor-pointer",
+                                        isSearchOpen || searchQuery
+                                            ? "bg-brand-navy border-brand-navy text-white"
+                                            : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300"
+                                    )}
+                                >
+                                    <Search size={14} />
+                                    검색
+                                </button>
+                            )}
                         </div>
+
+                        {!hideFilters && (isSearchOpen || searchQuery) && (
+                            <div className="relative mb-4">
+                                <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                                <input
+                                    type="text"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    placeholder="선수명 또는 코치명 검색..."
+                                    className="w-full pl-10 pr-9 py-2.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/30 shadow-sm"
+                                />
+                                {searchQuery && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setSearchQuery("")}
+                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                                    >
+                                        <X size={15} />
+                                    </button>
+                                )}
+                            </div>
+                        )}
 
                         <div className="flex flex-col gap-2.5">
                             {displayEvents.length === 0 ? (
-                                <div className="py-12 text-center text-zinc-400 text-sm font-medium bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800">등록된 일정이 없습니다.</div>
+                                <div className="py-12 text-center text-zinc-400 text-sm font-medium bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800">
+                                    {searchQuery.trim() ? "검색 결과가 없습니다." : "등록된 일정이 없습니다."}
+                                </div>
                             ) : (
                                 displayEvents.map((event) => renderEventCard(event, false))
                             )}
                         </div>
                     </div>
-                </>
-            )}
         </div>
     );
 }

@@ -11,22 +11,19 @@ import {
     ChevronRight,
     SlidersHorizontal,
     Megaphone,
-    Vote as VoteIcon
+    Vote as VoteIcon,
+    X,
 } from "lucide-react";
 import { CourseInfo, CourseInfoType, getCourseInfos, COURSE_INFO_TYPE_LABELS, getPlainText, COURSE_INFO_TYPE_COLORS } from "@/lib/course-info-sync";
 import { CourseInfoTable } from "@/components/courseInfo/CourseInfoTable";
 import { cn } from "@/lib/utils";
-import { DatePickerInput } from "@/components/ui/DatePickerInput";
-import { DatePresets, DatePresetType } from "@/components/ui/DatePresets";
 
 export default function CommunityPage() {
     const [courseInfos, setCourseInfos] = useState<CourseInfo[]>([]);
     const [activeType, setActiveType] = useState<CourseInfoType>("course_info");
     const [searchQuery, setSearchQuery] = useState("");
-    const [startDate, setStartDate] = useState("");
-    const [endDate, setEndDate] = useState("");
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [displayLimit, setDisplayLimit] = useState(20);
-    const [activePreset, setActivePreset] = useState<DatePresetType>("custom");
     const [hasMounted, setHasMounted] = useState(false);
 
     const scrollRef = useRef<HTMLDivElement>(null);
@@ -52,11 +49,9 @@ export default function CommunityPage() {
         return courseInfos.filter((n) => {
             const typeMatch = n.type === activeType || n.type === "course_info";
             const titleMatch = !searchQuery || n.title.toLowerCase().includes(searchQuery.toLowerCase()) || n.content.toLowerCase().includes(searchQuery.toLowerCase());
-            const afterStart = !startDate || n.date >= startDate;
-            const beforeEnd = !endDate || n.date <= endDate;
-            return typeMatch && titleMatch && afterStart && beforeEnd;
+            return typeMatch && titleMatch;
         });
-    }, [courseInfos, activeType, searchQuery, startDate, endDate]);
+    }, [courseInfos, activeType, searchQuery]);
 
     // Recent 3 courseInfos for the top carousel
     const recentCourseInfos = useMemo(() => {
@@ -149,56 +144,6 @@ export default function CommunityPage() {
                 </div>
             </div>
 
-            {/* ── Filter Bar ── */}
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 mb-6 shadow-sm">
-                <div className="flex items-center gap-2">
-                    <label className="w-20 shrink-0 text-center text-sm font-bold text-zinc-700 dark:text-zinc-300">
-                        작성 일자
-                    </label>
-                    <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                        <DatePickerInput
-
-                            value={startDate}
-                            onClick={(e) => (e.target as any).showPicker?.()}
-                            onChange={(e) => { setStartDate(e.target.value); setActivePreset("custom"); }}
-                            className="flex-1 min-w-0 px-2 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-[13px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all text-center cursor-pointer"
-                        />
-                        <span className="text-zinc-400 shrink-0 text-xs">~</span>
-                        <DatePickerInput
-
-                            value={endDate}
-                            onClick={(e) => (e.target as any).showPicker?.()}
-                            onChange={(e) => { setEndDate(e.target.value); setActivePreset("custom"); }}
-                            className="flex-1 min-w-0 px-2 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-[13px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all text-center cursor-pointer"
-                        />
-                    </div>
-                    {(startDate || endDate) && (
-                        <button
-                            onClick={() => { setStartDate(""); setEndDate(""); }}
-                            className="shrink-0 px-2 text-xs font-bold text-zinc-400 hover:text-zinc-600 transition-colors"
-                        >
-                            초기화
-                        </button>
-                    )}
-                </div>
-
-                <div className="flex items-center gap-2 mt-3">
-                    <label className="w-20 shrink-0 text-center text-sm font-bold text-zinc-700 dark:text-zinc-300">
-                        검색
-                    </label>
-                    <div className="relative flex-1">
-                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                        <input
-                            type="text"
-                            placeholder="제목 또는 내용 검색..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all"
-                        />
-                    </div>
-                </div>
-            </div>
-
             {/* ── CourseInfo List section ── */}
             <section>
                 <div className="flex items-center justify-between mb-4 px-1">
@@ -212,15 +157,42 @@ export default function CommunityPage() {
                         </span>
                     </div>
 
-                    <DatePresets
-                        activePreset={activePreset}
-                        onPresetChange={(start, end, preset) => {
-                            setStartDate(start);
-                            setEndDate(end);
-                            setActivePreset(preset);
-                        }}
-                    />
+                    <button
+                        type="button"
+                        onClick={() => setIsSearchOpen((prev) => !prev)}
+                        className={cn(
+                            "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all shadow-sm shrink-0 cursor-pointer",
+                            isSearchOpen || searchQuery
+                                ? "bg-brand-navy border-brand-navy text-white"
+                                : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300"
+                        )}
+                    >
+                        <Search size={14} />
+                        검색
+                    </button>
                 </div>
+
+                {(isSearchOpen || searchQuery) && (
+                    <div className="relative mb-4">
+                        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <input
+                            type="text"
+                            placeholder="제목 또는 내용 검색..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className="w-full pl-10 pr-9 py-2.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/30 shadow-sm"
+                        />
+                        {searchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchQuery("")}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                            >
+                                <X size={15} />
+                            </button>
+                        )}
+                    </div>
+                )}
 
                 <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 shadow-sm">
                     {displayedCourseInfos.length > 0 ? (

@@ -4,17 +4,15 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import Link from 'next/link';
 import { LessonData, LessonType } from "@/components/lesson/LessonCard";
 import { LessonTable } from "@/components/lesson/LessonTable";
-import { BookOpen, Plus, Search, Calendar, ChevronLeft, ChevronRight } from "lucide-react";
+import { BookOpen, Plus, Search, Calendar, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { CategoryTabs } from "@/components/ui/CategoryTabs";
 import { PlayerLessonHistoryModal } from "@/components/lesson/PlayerLessonHistoryModal";
 import { getTodayScheduledItems } from "@/lib/schedule-sync";
-import { DatePickerInput } from "@/components/ui/DatePickerInput";
 import { fetchAthletes } from "@/lib/athlete-sync";
 import { createClient } from "@/lib/supabase/client";
-import { DatePresets, DatePresetType } from "@/components/ui/DatePresets";
 import { cn, getKstDateStr } from "@/lib/utils";
 import { format } from "date-fns";
-import { PageTitle, SectionTitle, LabelText } from "@/components/ui/Typography";
+import { PageTitle, SectionTitle } from "@/components/ui/Typography";
 
 // ── Mock data ────────────────────────────────────────────────
 const mockLessons: LessonData[] = [
@@ -117,14 +115,10 @@ const filterButtons: { key: FilterType; label: string }[] = [
 // ── Page component ───────────────────────────────────────────
 export default function LessonsPage() {
     const [activeFilter, setActiveFilter] = useState<FilterType>("all");
-    const [searchQuery, setSearchQuery] = useState("");
-    const [selectAll, setSelectAll] = useState(true);
     const [todaySchedule, setTodaySchedule] = useState<any[]>([]);
     const [allAthletes, setAllAthletes] = useState<string[]>([]);
-    const [selectedPlayers, setSelectedPlayers] = useState<Set<string>>(new Set());
-    const [activePreset, setActivePreset] = useState<DatePresetType | undefined>(undefined);
-    const [startDate, setStartDate] = useState("");
-    const [endDate, setEndDate] = useState("");
+    const [isResultSearchOpen, setIsResultSearchOpen] = useState(false);
+    const [resultSearchQuery, setResultSearchQuery] = useState("");
     const [displayLimit, setDisplayLimit] = useState(20);
     const [userRole, setUserRole] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -155,9 +149,6 @@ export default function LessonsPage() {
 
             setAllAthletes(athletes);
 
-            let initialSelectAll = true;
-            let initialSelectedPlayers = new Set(athletes);
-
             try {
                 let stored = sessionStorage.getItem("gla_lessons_filter");
                 const isFromDetail = sessionStorage.getItem("gla_lessons_keep_alive") === "true";
@@ -178,29 +169,12 @@ export default function LessonsPage() {
                 if (stored) {
                     const parsed = JSON.parse(stored);
                     if (parsed.activeFilter) setActiveFilter(parsed.activeFilter);
-                    if (parsed.searchQuery !== undefined) setSearchQuery(parsed.searchQuery);
-                    if (parsed.startDate !== undefined) setStartDate(parsed.startDate);
-                    if (parsed.endDate !== undefined) setEndDate(parsed.endDate);
-                    if (parsed.activePreset !== undefined) setActivePreset(parsed.activePreset);
-                    if (parsed.selectAll !== undefined) {
-                        initialSelectAll = parsed.selectAll;
-                        setSelectAll(parsed.selectAll);
-                    }
+                    if (parsed.resultSearchQuery !== undefined) setResultSearchQuery(parsed.resultSearchQuery);
                     if (parsed.displayLimit) setDisplayLimit(parsed.displayLimit);
                     if (parsed.viewMode) setViewMode(parsed.viewMode);
-
-                    if (initialSelectAll) {
-                        initialSelectedPlayers = new Set(athletes);
-                    } else if (parsed.selectedPlayers) {
-                        initialSelectedPlayers = new Set(parsed.selectedPlayers);
-                    }
-                    setSelectedPlayers(initialSelectedPlayers);
-                } else {
-                    setSelectedPlayers(initialSelectedPlayers);
                 }
             } catch (e) {
                 console.warn("Failed to restore lessons filter", e);
-                setSelectedPlayers(initialSelectedPlayers);
             }
 
             let currentRole = "athlete";
@@ -280,21 +254,6 @@ export default function LessonsPage() {
             if (activeFilter !== "all") {
                 query = query.eq("category", activeFilter);
             }
-            if (startDate) {
-                query = query.gte("created_at", startDate + "T00:00:00+09:00");
-            }
-            if (endDate) {
-                query = query.lte("created_at", endDate + "T23:59:59+09:00");
-            }
-            if (!selectAll && selectedPlayers.size > 0) {
-                const { data: usersData } = await supabase.from("users").select("id").in("name", Array.from(selectedPlayers));
-                const userIds = usersData?.map((u: any) => u.id) || [];
-                if (userIds.length > 0) {
-                    query = query.in("user_id", userIds);
-                } else {
-                    query = query.eq("user_id", "00000000-0000-0000-0000-000000000000"); // return nothing
-                }
-            }
 
             query = query.order("created_at", { ascending: false }).limit(displayLimit);
 
@@ -319,7 +278,7 @@ export default function LessonsPage() {
         };
 
         fetchFilteredLessons();
-    }, [activeFilter, selectAll, selectedPlayers, startDate, endDate, displayLimit, isLoading]);
+    }, [activeFilter, displayLimit, isLoading]);
 
     const [scrollRestored, setScrollRestored] = useState(false);
 
@@ -331,19 +290,14 @@ export default function LessonsPage() {
         try {
             sessionStorage.setItem("gla_lessons_filter", JSON.stringify({
                 activeFilter,
-                searchQuery,
-                selectAll,
-                selectedPlayers: Array.from(selectedPlayers),
-                startDate,
-                endDate,
-                activePreset,
+                resultSearchQuery,
                 displayLimit,
                 viewMode
             }));
         } catch (e) {
             console.warn("Failed to save lessons filter", e);
         }
-    }, [activeFilter, searchQuery, selectAll, selectedPlayers, startDate, endDate, activePreset, displayLimit, viewMode, allAthletes]);
+    }, [activeFilter, resultSearchQuery, displayLimit, viewMode, allAthletes]);
 
     // Scroll Preservation logic is now handled in LessonTable's handleRowClick
 
@@ -362,76 +316,19 @@ export default function LessonsPage() {
         }
     }, [isLoading, scrollRestored]);
 
-    const scrollRef = useRef<HTMLDivElement>(null);
-
-    const scroll = (direction: "left" | "right") => {
-        if (scrollRef.current) {
-            const { current } = scrollRef;
-            const scrollAmount = 300;
-            current.scrollBy({
-                left: direction === "left" ? -scrollAmount : scrollAmount,
-                behavior: "smooth",
-            });
-        }
-    };
-
-    // Toggle individual player
-    const togglePlayer = (name: string) => {
-        setSelectedPlayers((prev) => {
-            let next: Set<string>;
-
-            if (selectAll) {
-                next = new Set([name]);
-                setSelectAll(false);
-            } else {
-                next = new Set(prev);
-                if (next.has(name)) {
-                    next.delete(name);
-                } else {
-                    next.add(name);
-                }
-            }
-
-            if (next.size === 0) {
-                setSelectAll(true);
-                return new Set(allAthletes);
-            }
-
-            if (next.size === allAthletes.length) {
-                setSelectAll(true);
-                return new Set(allAthletes);
-            }
-
-            return next;
-        });
-
-        setSearchQuery("");
-    };
-
-    const toggleSelectAll = () => {
-        setSelectAll(true);
-        setSelectedPlayers(new Set(allAthletes));
-        setSearchQuery("");
-    };
-
-    const visiblePlayersArr = useMemo(() => {
-        const queryMatches = searchQuery
-            ? allAthletes.filter((p) => p.toLowerCase().includes(searchQuery.toLowerCase()))
-            : [];
-
-        const selectedArr = selectAll ? [] : Array.from(selectedPlayers);
-
-        return Array.from(new Set([...selectedArr, ...queryMatches]));
-    }, [searchQuery, selectedPlayers, selectAll, allAthletes]);
-
     // Flat lessons (No Thread View)
     const groupedLessons = useMemo(() => {
         const filtered = realLessons.filter(l => {
             const typeMatch = activeFilter === "all" || l.type === activeFilter;
-            const playerMatch = selectedPlayers.has(l.playerName) || selectedPlayers.size === 0;
-            const dateMatch = (!startDate || l.date >= startDate) && (!endDate || l.date <= endDate);
+            const q = resultSearchQuery.trim().toLowerCase();
+            const searchMatch = !q || [
+                l.title,
+                (l.comment || "").replace(/<[^>]+>/g, " "),
+                l.playerName,
+                l.coachName,
+            ].some((field) => (field || "").toLowerCase().includes(q));
 
-            return typeMatch && playerMatch && dateMatch;
+            return typeMatch && searchMatch;
         });
 
         return filtered.map(l => ({ ...l, subLessons: [] })).sort((a, b) => {
@@ -439,7 +336,7 @@ export default function LessonsPage() {
             const dateB = new Date(b.created_at || b.date).getTime();
             return dateB - dateA;
         });
-    }, [realLessons, activeFilter, selectedPlayers, startDate, endDate]);
+    }, [realLessons, activeFilter, resultSearchQuery]);
 
     const displayedLessons = useMemo(() => {
         return groupedLessons.slice(0, displayLimit);
@@ -491,89 +388,6 @@ export default function LessonsPage() {
             {/* ── Filter Buttons ── */}
             <CategoryTabs options={filterButtons} value={activeFilter} onChange={setActiveFilter} />
 
-
-
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 mb-6">
-                {/* Date Range: 레슨일자 */}
-                <div className="flex items-center gap-2 border-b border-zinc-100 dark:border-zinc-800 pb-4 mb-4">
-                    <LabelText className="w-24 shrink-0 text-center">
-                        레슨 일자
-                    </LabelText>
-                    <div className="flex items-center gap-1 flex-1 min-w-0">
-                        <DatePickerInput
-                            value={startDate}
-                            onClick={(e) => (e.target as any).showPicker?.()}
-                            onChange={(e) => { setStartDate(e.target.value); setActivePreset("custom"); }}
-                            className="no-year-date flex-1 min-w-0 px-2 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-[13px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all text-center cursor-pointer"
-                        />
-                        <span className="text-zinc-400 shrink-0 text-xs">~</span>
-                        <DatePickerInput
-                            value={endDate}
-                            onClick={(e) => (e.target as any).showPicker?.()}
-                            onChange={(e) => { setEndDate(e.target.value); setActivePreset("custom"); }}
-                            className="no-year-date flex-1 min-w-0 px-2 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-[13px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all text-center cursor-pointer"
-                        />
-                    </div>
-                    {(startDate || endDate) && (
-                        <button
-                            onClick={() => { setStartDate(""); setEndDate(""); setActivePreset(undefined as any); }}
-                            className="shrink-0 px-1 py-2 text-xs font-bold text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300 transition-colors"
-                        >
-                            초기화
-                        </button>
-                    )}
-                </div>
-
-                {/* Player Search */}
-                <div className="flex flex-col gap-2">
-                    <div className="flex items-center gap-2">
-                        <LabelText className="w-24 shrink-0 text-center">
-                            선수명 검색
-                        </LabelText>
-                        <div className="relative flex-1 max-w-sm">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-                            <input
-                                type="text"
-                                placeholder="선수명 검색"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full pl-9 pr-4 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 text-sm focus:outline-none focus:ring-2 focus:ring-brand-navy/30 transition-all text-zinc-900 dark:text-zinc-100"
-                            />
-                        </div>
-                    </div>
-                    
-                    {/* Player Chips */}
-                    <div className="flex items-center gap-2">
-                        <div className="w-24 shrink-0" />
-                        <div className="relative group flex-1 max-w-sm min-w-0">
-                            <div className="absolute left-0 top-0 bottom-0 w-8 bg-gradient-to-r from-white dark:from-zinc-900 to-transparent pointer-events-none z-10 opacity-0 group-hover:opacity-100 transition-opacity" />
-                            <div className="absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-white dark:from-zinc-900 to-transparent pointer-events-none z-10 opacity-0 group-hover:opacity-100 transition-opacity" />
-                            
-                            <div className="flex overflow-x-auto scrollbar-hide gap-2 pt-1" ref={scrollRef}>
-
-                            {visiblePlayersArr.map((name) => {
-                                const isSelected = selectedPlayers.has(name);
-                                return (
-                                    <button
-                                        key={name}
-                                        onClick={() => togglePlayer(name)}
-                                        className={cn(
-                                            "px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-all shadow-sm active:scale-95 border",
-                                            isSelected && !selectAll
-                                                ? "bg-brand-navy border-brand-navy text-white"
-                                                : "bg-white border-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-700"
-                                        )}
-                                    >
-                                        {name}
-                                    </button>
-                                );
-                            })}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
             {/* ── Lesson Table ── */}
             <section>
                 <div className="flex items-center justify-between mb-4">
@@ -607,15 +421,41 @@ export default function LessonsPage() {
                         </div>
                     </div>
 
-                    <DatePresets
-                        activePreset={activePreset as DatePresetType}
-                        onPresetChange={(start, end, preset) => {
-                            setStartDate(start);
-                            setEndDate(end);
-                            setActivePreset(preset);
-                        }}
-                    />
+                    <button
+                        type="button"
+                        onClick={() => setIsResultSearchOpen((prev) => !prev)}
+                        className={cn(
+                            "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all shadow-sm shrink-0",
+                            isResultSearchOpen || resultSearchQuery
+                                ? "bg-brand-navy border-brand-navy text-white"
+                                : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300"
+                        )}
+                    >
+                        <Search size={14} />
+                        검색
+                    </button>
                 </div>
+                {(isResultSearchOpen || resultSearchQuery) && (
+                    <div className="relative mb-4">
+                        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                        <input
+                            type="text"
+                            value={resultSearchQuery}
+                            onChange={(e) => setResultSearchQuery(e.target.value)}
+                            placeholder="제목, 내용, 선수명, 코치명 검색..."
+                            className="w-full pl-10 pr-9 py-2.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/30 shadow-sm"
+                        />
+                        {resultSearchQuery && (
+                            <button
+                                type="button"
+                                onClick={() => setResultSearchQuery("")}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                            >
+                                <X size={15} />
+                            </button>
+                        )}
+                    </div>
+                )}
                 <div className="mt-2">
                     {displayedLessons.length > 0 ? (
                         <>

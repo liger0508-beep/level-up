@@ -1,20 +1,10 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import {
-    format,
-    addDays,
-    startOfWeek,
-    endOfWeek,
-    startOfMonth,
-    endOfMonth,
-    parse,
-} from "date-fns";
-import { ko } from "date-fns/locale";
-import { MapPin, Users, Calendar, Search, SlidersHorizontal } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { addMonths } from "date-fns";
+import { MapPin, Users, Calendar, Search, SlidersHorizontal, X } from "lucide-react";
+import { cn, getKstDateStr } from "@/lib/utils";
 import { Tournament, TournamentCategory } from "@/lib/tournament-sync";
-import { DatePickerInput } from "@/components/ui/DatePickerInput";
 
 interface TournamentCalendarProps {
     tournaments: Tournament[];
@@ -44,113 +34,52 @@ function getTournamentDateRange(t: Tournament): { start: string; end: string } {
     return { start: toFullDate(startMD), end: toFullDate(endMD) };
 }
 
-type ActivePreset = "monthly" | "weekly" | "today" | "custom";
-
 export function TournamentCalendar({ tournaments }: TournamentCalendarProps) {
-    const today = new Date();
-
-    const [startDate, setStartDate] = useState(format(startOfMonth(today), "yyyy-MM-dd"));
-    const [endDate, setEndDate] = useState(format(endOfMonth(today), "yyyy-MM-dd"));
-    const [activePreset, setActivePreset] = useState<ActivePreset>("monthly");
-
     const [categoryFilter, setCategoryFilter] = useState<TournamentCategory | "all">("all");
     const [searchQuery, setSearchQuery] = useState("");
-    const [selectAll, setSelectAll] = useState(true);
-
-    // Extract unique players
-    const allPlayers = useMemo(() => {
-        const pSet = new Set<string>();
-        tournaments.forEach(t => t.players.forEach(p => pSet.add(p)));
-        return Array.from(pSet).sort();
-    }, [tournaments]);
-
-    const [selectedPlayers, setSelectedPlayers] = useState<Set<string>>(new Set(allPlayers));
+    const [isSearchOpen, setIsSearchOpen] = useState(false);
+    const [showAll, setShowAll] = useState(false);
     const [hasMounted, setHasMounted] = useState(false);
 
     React.useEffect(() => { setHasMounted(true); }, []);
 
-    React.useEffect(() => {
-        if (selectAll) setSelectedPlayers(new Set(allPlayers));
-    }, [allPlayers, selectAll]);
-
-    const applyPreset = (preset: "monthly" | "weekly" | "today") => {
+    const { filteredTournaments, totalCategoryCount } = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
         const now = new Date();
-        if (preset === "monthly") {
-            setStartDate(format(startOfMonth(now), "yyyy-MM-dd"));
-            setEndDate(format(endOfMonth(now), "yyyy-MM-dd"));
-        } else if (preset === "weekly") {
-            setStartDate(format(startOfWeek(now, { weekStartsOn: 1 }), "yyyy-MM-dd"));
-            setEndDate(format(endOfWeek(now, { weekStartsOn: 1 }), "yyyy-MM-dd"));
-        } else {
-            const todayStr = format(now, "yyyy-MM-dd");
-            setStartDate(todayStr);
-            setEndDate(todayStr);
-        }
-        setActivePreset(preset);
-    };
+        const todayStr = getKstDateStr(now);
+        const oneMonthLaterStr = getKstDateStr(addMonths(now, 1));
 
-    const togglePlayer = (name: string) => {
-        setSelectedPlayers((prev) => {
-            let next: Set<string>;
-            if (selectAll) {
-                next = new Set([name]);
-                setSelectAll(false);
-            } else {
-                next = new Set(prev);
-                if (next.has(name)) next.delete(name);
-                else next.add(name);
+        const categoryMatched = tournaments.filter(
+            (t) => categoryFilter === "all" || t.category === categoryFilter
+        );
+
+        const filtered = categoryMatched.filter(t => {
+            if (q) {
+                return (
+                    (t.name || "").toLowerCase().includes(q) ||
+                    (t.venue || "").toLowerCase().includes(q) ||
+                    t.players.some((p) => p.toLowerCase().includes(q))
+                );
             }
-            if (next.size === 0 || next.size === allPlayers.length) {
-                setSelectAll(true);
-                return new Set(allPlayers);
+            if (!showAll) {
+                const { start, end } = getTournamentDateRange(t);
+                if (end < todayStr || start > oneMonthLaterStr) return false;
             }
-            return next;
-        });
-        setSearchQuery("");
-    };
-
-    const filteredTournaments = useMemo(() => {
-        return tournaments.filter(t => {
-            const categoryMatch = categoryFilter === "all" || t.category === categoryFilter;
-            if (!categoryMatch) return false;
-
-            const { start, end } = getTournamentDateRange(t);
-            const dateMatch = (!startDate || end >= startDate) && (!endDate || start <= endDate);
-            if (!dateMatch) return false;
-
-            const hasMatchingPlayer = t.players.length === 0 || t.players.some(p => selectedPlayers.has(p));
-            if (!hasMatchingPlayer) return false;
-
             return true;
         }).sort((a, b) => {
             const aStart = getTournamentDateRange(a).start;
             const bStart = getTournamentDateRange(b).start;
-            return aStart.localeCompare(bStart);
+            return bStart.localeCompare(aStart);
         });
-    }, [tournaments, categoryFilter, startDate, endDate, selectedPlayers]);
 
-    const visiblePlayersArr = useMemo(() => {
-        const queryMatches = searchQuery
-            ? allPlayers.filter((p) => p.toLowerCase().includes(searchQuery.toLowerCase()))
-            : [];
-        const activePlayersInResults = new Set<string>();
-        if (!selectAll) filteredTournaments.forEach(t => t.players.forEach(p => activePlayersInResults.add(p)));
-        const selectedArr = selectAll ? [] : Array.from(selectedPlayers);
-        return Array.from(new Set([...selectedArr, ...queryMatches, ...Array.from(activePlayersInResults)])).sort();
-    }, [searchQuery, selectedPlayers, selectAll, allPlayers, filteredTournaments]);
+        return { filteredTournaments: filtered, totalCategoryCount: categoryMatched.length };
+    }, [tournaments, categoryFilter, searchQuery, showAll]);
 
     const CATEGORIES: TournamentCategory[] = ["KGA", "KPGA", "KLPGA", "대학연맹", "중고연맹", "기타"];
 
     if (!hasMounted) {
         return <div className="min-h-[400px] flex items-center justify-center text-zinc-400">로딩 중...</div>;
     }
-
-    const presetBtnClass = (preset: ActivePreset) =>
-        cn("px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-200",
-            activePreset === preset
-                ? "bg-brand-navy text-white shadow-sm"
-                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-100"
-        );
 
     return (
         <div className="flex flex-col gap-5">
@@ -177,83 +106,48 @@ export function TournamentCalendar({ tournaments }: TournamentCalendarProps) {
                 </div>
             </div>
 
-            {/* Search Filters */}
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-sm">
-                {/* Date Range */}
-                <div className="flex items-center gap-2">
-                    <label className="w-16 shrink-0 text-center text-sm font-semibold text-zinc-700 dark:text-zinc-300">일정</label>
-                    <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                        <DatePickerInput
-                            value={startDate}
-                            onChange={(e) => { setStartDate(e.target.value); setActivePreset("custom"); }}
-                            className="flex-1 min-w-0 px-2 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-[13px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all text-center cursor-pointer"
-                        />
-                        <span className="text-zinc-400 shrink-0 text-xs">~</span>
-                        <DatePickerInput
-                            value={endDate}
-                            onChange={(e) => { setEndDate(e.target.value); setActivePreset("custom"); }}
-                            className="flex-1 min-w-0 px-2 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-[13px] text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all text-center cursor-pointer"
-                        />
-                    </div>
-                </div>
-
-                {/* Player Search */}
-                <div className="flex items-center gap-2 mt-3">
-                    <label className="w-16 shrink-0 text-center text-sm font-semibold text-zinc-700 dark:text-zinc-300">선수</label>
-                    <div className="relative flex-1">
-                        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-                        <input
-                            type="text"
-                            placeholder="선수명 검색..."
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === "Enter" && searchQuery.trim()) {
-                                    const match = allPlayers.find(p => p.toLowerCase().includes(searchQuery.toLowerCase()));
-                                    if (match) togglePlayer(match);
-                                }
-                            }}
-                            className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-transparent dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/40 transition-all"
-                        />
-                    </div>
-                </div>
-
-                {/* Player Chips */}
-                {visiblePlayersArr.length > 0 && (
-                    <div className="flex flex-wrap gap-2 mt-3 pl-[72px] max-h-28 overflow-y-auto pr-1">
-                        {visiblePlayersArr.map((name) => {
-                            const isSelected = selectedPlayers.has(name);
-                            return (
-                                <button key={name} onClick={() => togglePlayer(name)}
-                                    className={cn("px-3 py-1.5 rounded-full text-xs font-semibold border transition-all duration-200 shrink-0",
-                                        isSelected
-                                            ? "bg-brand-navy/10 text-brand-navy border-brand-navy dark:bg-brand-navy/30 dark:text-white"
-                                            : "bg-white dark:bg-zinc-800 text-zinc-400 border-zinc-200 dark:border-zinc-700 hover:border-brand-navy"
-                                    )}>
-                                    {name}
-                                </button>
-                            );
-                        })}
-                    </div>
-                )}
-            </div>
-
-            {/* Preset Buttons — below search, right-aligned */}
-            <div className="flex justify-end">
-                <div className="flex items-center bg-transparent dark:bg-zinc-800 p-1 rounded-xl border border-zinc-200 dark:border-zinc-700">
-                    <button onClick={() => applyPreset("monthly")} className={presetBtnClass("monthly")}>월간</button>
-                    <button onClick={() => applyPreset("weekly")} className={presetBtnClass("weekly")}>주간</button>
-                    <button onClick={() => applyPreset("today")} className={presetBtnClass("today")}>오늘</button>
-                </div>
-            </div>
-
             {/* Results Header */}
-            <div className="flex items-center justify-between px-1">
+            <div className="flex items-center justify-between gap-2 px-1">
                 <span className="font-bold text-base text-zinc-900 dark:text-zinc-50 flex items-center gap-2">
                     <SlidersHorizontal size={16} className="text-brand-navy" />
                     조회 결과 ({filteredTournaments.length}건)
                 </span>
+                <button
+                    type="button"
+                    onClick={() => setIsSearchOpen((prev) => !prev)}
+                    className={cn(
+                        "inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all shadow-sm shrink-0 cursor-pointer",
+                        isSearchOpen || searchQuery
+                            ? "bg-brand-navy border-brand-navy text-white"
+                            : "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300"
+                    )}
+                >
+                    <Search size={14} />
+                    검색
+                </button>
             </div>
+
+            {(isSearchOpen || searchQuery) && (
+                <div className="relative">
+                    <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+                    <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="대회명, 장소, 선수명 검색..."
+                        className="w-full pl-10 pr-9 py-2.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-brand-navy/30 shadow-sm"
+                    />
+                    {searchQuery && (
+                        <button
+                            type="button"
+                            onClick={() => setSearchQuery("")}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                        >
+                            <X size={15} />
+                        </button>
+                    )}
+                </div>
+            )}
 
             {/* Results List */}
             <div className="flex flex-col gap-3 pb-10">
@@ -306,6 +200,18 @@ export function TournamentCalendar({ tournaments }: TournamentCalendarProps) {
                             </div>
                         );
                     })
+                )}
+
+                {!showAll && !searchQuery.trim() && totalCategoryCount > filteredTournaments.length && (
+                    <div className="mt-3 flex justify-center">
+                        <button
+                            type="button"
+                            onClick={() => setShowAll(true)}
+                            className="px-6 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all active:scale-95 shadow-sm"
+                        >
+                            더 보기 ({totalCategoryCount - filteredTournaments.length}건)
+                        </button>
+                    </div>
                 )}
             </div>
         </div>
