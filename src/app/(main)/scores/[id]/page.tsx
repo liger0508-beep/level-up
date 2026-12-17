@@ -1396,9 +1396,11 @@ export default function ScoreDetailPage() {
                                                                         const landingPos = (shot.landingLabel || "").toUpperCase().trim();
                                                                         const isPenalty = ["PA", "OB", "PS"].includes(landingPos);
                                                                         const unit = (shot.shotLabel || "").toUpperCase().includes("GR") ? "m" : "m";
+                                                                        const dirCell = shot.direction ? DIRECTION_MINI_CELLS.find((c) => c.dir === shot.direction) : null;
+                                                                        const DirIcon = dirCell?.icon;
                                                                         return (
-                                                                            <div key={sIdx} className="flex items-center justify-between gap-3 p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-lg border border-zinc-100 dark:border-zinc-800/50">
-                                                                                <div className="space-y-3 min-w-0 flex-1">
+                                                                            <div key={sIdx} className="p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-lg border border-zinc-100 dark:border-zinc-800/50">
+                                                                                <div className="space-y-3 min-w-0">
                                                                                     <div className="flex items-center gap-4">
                                                                                         <div className="flex items-center gap-1.5 w-12 shrink-0">
                                                                                             <div className="w-1 h-3 bg-zinc-300 rounded-full" />
@@ -1415,9 +1417,19 @@ export default function ScoreDetailPage() {
                                                                                                 {isPenalty ? "패널티" : "결과"}
                                                                                             </span>
                                                                                         </div>
-                                                                                        <p className={cn("text-xs font-black truncate", isPenalty ? "text-red-600 dark:text-red-400" : "text-zinc-800 dark:text-zinc-200")}>
-                                                                                            {isPenalty ? "패널티" : (POS_MAP[landingPos] || landingPos).replace('그린 주변 어프로치', '어프로치').replace('그린 주변 벙커', '벙커')} {shot.remainingDistance > 0 ? `/ ${shot.remainingDistance}${unit}` : ""}
-                                                                                        </p>
+                                                                                        <div className="flex items-center gap-1.5 min-w-0">
+                                                                                            <p className={cn("text-xs font-black truncate", isPenalty ? "text-red-600 dark:text-red-400" : "text-zinc-800 dark:text-zinc-200")}>
+                                                                                                {isPenalty ? "패널티" : (POS_MAP[landingPos] || landingPos).replace('그린 주변 어프로치', '어프로치').replace('그린 주변 벙커', '벙커')} {shot.remainingDistance > 0 ? `/ ${shot.remainingDistance}${unit}` : ""}
+                                                                                            </p>
+                                                                                            {DirIcon && (
+                                                                                                <>
+                                                                                                    <span className="text-xs font-black text-zinc-400 shrink-0">/</span>
+                                                                                                    <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-zinc-200/80 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 shrink-0">
+                                                                                                        <DirIcon size={12} strokeWidth={2.5} />
+                                                                                                    </span>
+                                                                                                </>
+                                                                                            )}
+                                                                                        </div>
                                                                                     </div>
                                                                                     <div className="flex items-center gap-4">
                                                                                         <div className="flex items-center gap-1.5 w-12 shrink-0">
@@ -1429,34 +1441,6 @@ export default function ScoreDetailPage() {
                                                                                         </p>
                                                                                     </div>
                                                                                 </div>
-                                                                                {(scorecard?.entry_mode === "advanced" || shot.direction) && (
-                                                                                    <div className="grid grid-cols-3 gap-0.5 shrink-0 p-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/80">
-                                                                                        {DIRECTION_MINI_CELLS.map((cell, cIdx) => {
-                                                                                            if (!cell.dir) {
-                                                                                                return (
-                                                                                                    <div key={cIdx} className="w-5 h-5 flex items-center justify-center text-[9px] text-zinc-300 dark:text-zinc-600">
-                                                                                                        •
-                                                                                                    </div>
-                                                                                                );
-                                                                                            }
-                                                                                            const IconComp = cell.icon;
-                                                                                            const isSelected = shot.direction === cell.dir;
-                                                                                            return (
-                                                                                                <div
-                                                                                                    key={cIdx}
-                                                                                                    className={cn(
-                                                                                                        "w-5 h-5 rounded flex items-center justify-center border transition-colors",
-                                                                                                        isSelected
-                                                                                                            ? "bg-brand-navy border-brand-navy text-white shadow-xs"
-                                                                                                            : "bg-zinc-50 dark:bg-zinc-800 border-zinc-100 dark:border-zinc-700/60 text-zinc-300 dark:text-zinc-600"
-                                                                                                    )}
-                                                                                                >
-                                                                                                    {IconComp && <IconComp size={11} strokeWidth={2.5} />}
-                                                                                                </div>
-                                                                                            );
-                                                                                        })}
-                                                                                    </div>
-                                                                                )}
                                                                             </div>
                                                                         );
                                                                     })}
