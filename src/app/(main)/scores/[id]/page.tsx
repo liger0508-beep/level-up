@@ -1080,7 +1080,7 @@ export default function ScoreDetailPage() {
                                                             : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700"
                                                     )}
                                                 >
-                                                    과녁
+                                                    방향
                                                 </button>
                                                 <button
                                                     type="button"
@@ -1178,7 +1178,89 @@ export default function ScoreDetailPage() {
                                                         );
                                                     })}
                                                 </div>
-                                            ) : (() => {
+                                            ) : ["티샷", "티샷 비거리", "티샷 정확도"].includes(catName) ? (() => {
+                                                return (
+                                                    <>
+                                                        <svg viewBox="0 0 140 120" className="w-[126px] h-[108px] sm:w-[158px] sm:h-[136px] overflow-visible">
+                                                            <defs>
+                                                                <pattern id="roughHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                                                                    <line x1="0" y1="0" x2="0" y2="6" stroke="currentColor" strokeWidth="1.15" className="text-zinc-300/70 dark:text-zinc-600/70" />
+                                                                </pattern>
+                                                            </defs>
+                                                            {/* 바깥 박스: 러프 (빗금 패턴) */}
+                                                            <rect x="4" y="0" width="132" height="120" rx="10" fill="url(#roughHatch)" stroke="currentColor" strokeWidth="1" className="text-zinc-200 dark:text-zinc-700" />
+                                                            {/* 가운데 길쭉한 박스: 페어웨이 (깔끔한 배경) */}
+                                                            <rect x="42" y="0" width="56" height="120" rx="6" stroke="currentColor" strokeWidth="1" className="fill-white dark:fill-zinc-900 text-zinc-300 dark:text-zinc-600" />
+                                                            {/* 페어웨이 중앙 기준선 */}
+                                                            <line x1="70" y1="16" x2="70" y2="114" stroke="currentColor" strokeWidth="0.75" strokeDasharray="2.5 2.5" className="text-zinc-200 dark:text-zinc-700" />
+                                                            {/* 구역 라벨 */}
+                                                            <text x="23" y="12" textAnchor="middle" className="fill-zinc-400 dark:fill-zinc-500 text-[7px] font-semibold">러프</text>
+                                                            <text x="70" y="12" textAnchor="middle" className="fill-zinc-400 dark:fill-zinc-500 text-[7px] font-semibold">페어웨이</text>
+                                                            <text x="117" y="12" textAnchor="middle" className="fill-zinc-400 dark:fill-zinc-500 text-[7px] font-semibold">러프</text>
+                                                            {/* 티샷 탄착군 점 */}
+                                                            {dirShots.map((s, sIdx) => {
+                                                                const dir = s.direction || "";
+                                                                const isLeft = ["좌", "좌상", "좌하"].includes(dir);
+                                                                const isRight = ["우", "우상", "우하"].includes(dir);
+                                                                const sideSign = isLeft ? -1 : isRight ? 1 : 0;
+                                                                const landing = (s.landingLabel || "").toUpperCase().trim();
+                                                                const isFairway = landing === "FW" || landing === "GR";
+                                                                const isOuterMiss = ["FO", "PA", "OB"].includes(landing);
+
+                                                                const xJitter = (((sIdx * 7) % 5) - 2) * 2.1;
+                                                                let x = 70 + xJitter;
+                                                                if (sideSign !== 0) {
+                                                                    if (isFairway) {
+                                                                        x = 70 + sideSign * 14 + xJitter;
+                                                                    } else if (isOuterMiss) {
+                                                                        x = 70 + sideSign * 49 + xJitter * 0.7;
+                                                                    } else {
+                                                                        x = 70 + sideSign * 38 + xJitter * 0.8;
+                                                                    }
+                                                                }
+                                                                x = Math.min(Math.max(x, 14), 126);
+
+                                                                const hasDist = Number(s.attemptDistance) > 0 && Number(s.remainingDistance) > 0;
+                                                                const driveDist = hasDist
+                                                                    ? Math.max(0, Number(s.attemptDistance) - Number(s.remainingDistance))
+                                                                    : 215;
+                                                                const distRatio = Math.min(Math.max((driveDist - 160) / 110, 0), 1);
+                                                                const yJitter = (((sIdx * 11) % 5) - 2) * 2.6;
+                                                                const y = Math.min(Math.max(98 - distRatio * 70 + yJitter, 26), 104);
+
+                                                                const dotColorClass =
+                                                                    landing === "FB"
+                                                                        ? "fill-blue-500"
+                                                                        : landing === "FO"
+                                                                            ? "fill-amber-400"
+                                                                            : "fill-red-500";
+
+                                                                return (
+                                                                    <circle
+                                                                        key={sIdx}
+                                                                        cx={x}
+                                                                        cy={y}
+                                                                        r="3.3"
+                                                                        className={cn(dotColorClass, "stroke-white dark:stroke-zinc-900")}
+                                                                        strokeWidth="0.9"
+                                                                        opacity="0.92"
+                                                                    />
+                                                                );
+                                                            })}
+                                                        </svg>
+                                                        <div className="absolute right-3.5 bottom-1.5 sm:right-4 sm:bottom-2 flex items-center gap-2 text-[9px] sm:text-[10px] font-semibold text-zinc-400 dark:text-zinc-500">
+                                                            <span className="inline-flex items-center gap-1">
+                                                                <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" />
+                                                                벙커
+                                                            </span>
+                                                            <span className="inline-flex items-center gap-1">
+                                                                <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+                                                                숲속
+                                                            </span>
+                                                        </div>
+                                                    </>
+                                                );
+                                            })() : (() => {
                                                 const maxMeters = ringStepMeters * 4;
                                                 const maxPx = 54;
                                                 const centerY = 58;
@@ -1203,17 +1285,6 @@ export default function ScoreDetailPage() {
                                                             {/* 십자 기준선 */}
                                                             <line x1="64" y1={centerY - maxPx} x2="64" y2={centerY + maxPx} stroke="currentColor" strokeWidth="0.75" strokeDasharray="2 2" className="text-zinc-200 dark:text-zinc-700" />
                                                             <line x1={64 - maxPx} y1={centerY} x2={64 + maxPx} y2={centerY} stroke="currentColor" strokeWidth="0.75" strokeDasharray="2 2" className="text-zinc-200 dark:text-zinc-700" />
-                                                            {/* 홀인(HI) 정가운데 빨간 점 */}
-                                                            {catShots.some((s) => (s.landingLabel || "").toUpperCase().trim() === "HI") && (
-                                                                <circle
-                                                                    cx="64"
-                                                                    cy={centerY}
-                                                                    r="3.3"
-                                                                    className="fill-red-500 stroke-white dark:stroke-zinc-900"
-                                                                    strokeWidth="0.9"
-                                                                    opacity="0.95"
-                                                                />
-                                                            )}
                                                             {/* 탄착군 빨간 점 */}
                                                             {dirShots.map((s, sIdx) => {
                                                                 const baseAngle = s.direction ? DIR_ANGLES[s.direction] : undefined;
