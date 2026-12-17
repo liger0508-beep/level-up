@@ -2288,9 +2288,8 @@ function ScoreCreateContent() {
                                         shot.location === "패널티구역" ||
                                         prevLoc === "오비";
                                     const isDirectionDisabled =
+                                        idx === 0 ||
                                         shot.location === "홀인" ||
-                                        shot.location === "오비" ||
-                                        shot.location === "패널티구역" ||
                                         shot.location === "벌타" ||
                                         shot.location === "-" ||
                                         shot.location === "";
@@ -2673,8 +2672,21 @@ function ScoreCreateContent() {
                         <div className="grid grid-cols-3 gap-2.5">
                             {DIRECTION_CELLS.map((cell, cIdx) => {
                                 const IconComp = cell.icon;
-                                const currentDir = holeData.shots[directionPickerShotIdx]?.direction || "";
+                                const pickedShot = holeData.shots[directionPickerShotIdx];
+                                const currentDir = pickedShot?.direction || "";
                                 const isSelected = cell.dir !== null && currentDir === cell.dir;
+                                const isFull8Dir =
+                                    pickedShot?.location === "그린" ||
+                                    pickedShot?.location === "그린 주변 어프로치" ||
+                                    pickedShot?.location === "그린 주변 벙커" ||
+                                    (Boolean(pickedShot?.distance) &&
+                                        parseInt(pickedShot.distance, 10) > 0 &&
+                                        parseInt(pickedShot.distance, 10) <= 30);
+                                const isCellDisabled =
+                                    cell.dir !== null &&
+                                    !isFull8Dir &&
+                                    cell.dir !== "좌" &&
+                                    cell.dir !== "우";
 
                                 if (cell.dir === null) {
                                     return (
@@ -2696,15 +2708,19 @@ function ScoreCreateContent() {
                                     <button
                                         key={cIdx}
                                         type="button"
+                                        disabled={isCellDisabled}
                                         onClick={() => {
+                                            if (isCellDisabled) return;
                                             updateShotDirection(directionPickerShotIdx, cell.dir!);
                                             setDirectionPickerShotIdx(null);
                                         }}
                                         className={cn(
-                                            "aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer active:scale-95",
-                                            isSelected
-                                                ? "bg-brand-navy border-brand-navy text-white shadow-md"
-                                                : "bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-brand-navy/50 hover:bg-zinc-50"
+                                            "aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition-all",
+                                            isCellDisabled
+                                                ? "bg-zinc-50 dark:bg-zinc-900 border-zinc-100 dark:border-zinc-800 text-zinc-200 dark:text-zinc-700 cursor-not-allowed"
+                                                : isSelected
+                                                    ? "bg-brand-navy border-brand-navy text-white shadow-md cursor-pointer active:scale-95"
+                                                    : "bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-brand-navy/50 hover:bg-zinc-50 cursor-pointer active:scale-95"
                                         )}
                                     >
                                         {IconComp && <IconComp size={26} strokeWidth={2.5} />}
