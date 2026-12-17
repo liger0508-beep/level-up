@@ -1102,21 +1102,9 @@ export default function ScoreDetailPage() {
                                                         {cnt === 0 ? (
                                                             IconComp && <IconComp size={15} className="sm:w-4 sm:h-4 opacity-45" strokeWidth={2.2} />
                                                         ) : (
-                                                            <>
-                                                                {IconComp && (
-                                                                    <IconComp
-                                                                        size={24}
-                                                                        className={cn(
-                                                                            "absolute pointer-events-none sm:w-7 sm:h-7",
-                                                                            isTop ? "opacity-20" : "opacity-15"
-                                                                        )}
-                                                                        strokeWidth={2.5}
-                                                                    />
-                                                                )}
-                                                                <span className="relative z-10 text-sm sm:text-base font-black leading-none">
-                                                                    {cnt}
-                                                                </span>
-                                                            </>
+                                                            <span className="text-sm sm:text-base font-black leading-none">
+                                                                {cnt}
+                                                            </span>
                                                         )}
                                                     </div>
                                                 );
