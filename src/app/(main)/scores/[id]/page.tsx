@@ -1072,11 +1072,11 @@ export default function ScoreDetailPage() {
 
                                     {/* 3x3 방향 분포 히트맵 (우측 카드 - 부문별 카드와 동일한 폭/라운딩) */}
                                     <div className="p-3 sm:p-5 rounded-[1.5rem] sm:rounded-[2rem] bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-700/60 flex items-center justify-center">
-                                        <div className="grid grid-cols-3 gap-1 sm:gap-1.5 p-1.5 sm:p-2 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/80 shrink-0">
+                                        <div className="grid grid-cols-3 gap-1.5 sm:gap-2 shrink-0">
                                             {DIRECTION_MINI_CELLS.map((cell, cIdx) => {
                                                 if (!cell.dir) {
                                                     return (
-                                                        <div key={cIdx} className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center text-xs font-bold text-zinc-300 dark:text-zinc-600 bg-zinc-50/60 dark:bg-zinc-800/40">
+                                                        <div key={cIdx} className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-xs font-bold text-zinc-300 dark:text-zinc-600 bg-white/60 dark:bg-zinc-900/40 border border-zinc-100 dark:border-zinc-800">
                                                             ☉
                                                         </div>
                                                     );
@@ -1089,20 +1089,35 @@ export default function ScoreDetailPage() {
                                                     <div
                                                         key={cIdx}
                                                         className={cn(
-                                                            "w-8 h-8 sm:w-10 sm:h-10 rounded-lg border flex flex-col items-center justify-center transition-colors",
+                                                            "relative w-9 h-9 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center transition-colors overflow-hidden",
                                                             isTop
                                                                 ? "bg-brand-navy border-brand-navy text-white shadow-sm"
                                                                 : ratio >= 0.5
                                                                     ? "bg-brand-navy/20 border-brand-navy/40 text-brand-navy dark:text-blue-200"
                                                                     : cnt > 0
-                                                                        ? "bg-brand-navy/10 border-brand-navy/20 text-brand-navy/80 dark:text-blue-300"
-                                                                        : "bg-zinc-50 dark:bg-zinc-800/60 border-zinc-100 dark:border-zinc-700/60 text-zinc-300 dark:text-zinc-600"
+                                                                        ? "bg-brand-navy/10 border-brand-navy/20 text-brand-navy/85 dark:text-blue-300"
+                                                                        : "bg-white/80 dark:bg-zinc-900/60 border-zinc-200/60 dark:border-zinc-700/50 text-zinc-300 dark:text-zinc-600"
                                                         )}
                                                     >
-                                                        {IconComp && <IconComp size={12} className="sm:w-[14px] sm:h-[14px]" strokeWidth={2.5} />}
-                                                        <span className="text-[11px] sm:text-xs font-extrabold leading-none mt-0.5">
-                                                            {cnt}
-                                                        </span>
+                                                        {cnt === 0 ? (
+                                                            IconComp && <IconComp size={15} className="sm:w-4 sm:h-4 opacity-45" strokeWidth={2.2} />
+                                                        ) : (
+                                                            <>
+                                                                {IconComp && (
+                                                                    <IconComp
+                                                                        size={24}
+                                                                        className={cn(
+                                                                            "absolute pointer-events-none sm:w-7 sm:h-7",
+                                                                            isTop ? "opacity-20" : "opacity-15"
+                                                                        )}
+                                                                        strokeWidth={2.5}
+                                                                    />
+                                                                )}
+                                                                <span className="relative z-10 text-sm sm:text-base font-black leading-none">
+                                                                    {cnt}
+                                                                </span>
+                                                            </>
+                                                        )}
                                                     </div>
                                                 );
                                             })}
