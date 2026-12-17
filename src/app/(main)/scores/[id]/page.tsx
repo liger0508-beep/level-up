@@ -1027,54 +1027,17 @@ export default function ScoreDetailPage() {
                             const distHasBias = longCount !== shortCount;
 
                             return (
-                                <div className="flex flex-row-reverse items-stretch justify-center gap-4 sm:gap-7 p-3 sm:p-4 rounded-2xl bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-700/60">
-                                    {/* 3x3 방향 분포 히트맵 (우측) */}
-                                    <div className="grid grid-cols-3 gap-1 sm:gap-1.5 p-1.5 sm:p-2 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/80 shrink-0">
-                                        {DIRECTION_MINI_CELLS.map((cell, cIdx) => {
-                                            if (!cell.dir) {
-                                                return (
-                                                    <div key={cIdx} className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center text-xs font-bold text-zinc-300 dark:text-zinc-600 bg-zinc-50/60 dark:bg-zinc-800/40">
-                                                        ☉
-                                                    </div>
-                                                );
-                                            }
-                                            const IconComp = cell.icon;
-                                            const cnt = counts[cell.dir] || 0;
-                                            const isTop = maxCount > 0 && cnt === maxCount;
-                                            const ratio = maxCount > 0 ? cnt / maxCount : 0;
-                                            return (
-                                                <div
-                                                    key={cIdx}
-                                                    className={cn(
-                                                        "w-8 h-8 sm:w-10 sm:h-10 rounded-lg border flex flex-col items-center justify-center transition-colors",
-                                                        isTop
-                                                            ? "bg-brand-navy border-brand-navy text-white shadow-sm"
-                                                            : ratio >= 0.5
-                                                                ? "bg-brand-navy/20 border-brand-navy/40 text-brand-navy dark:text-blue-200"
-                                                                : cnt > 0
-                                                                    ? "bg-brand-navy/10 border-brand-navy/20 text-brand-navy/80 dark:text-blue-300"
-                                                                    : "bg-zinc-50 dark:bg-zinc-800/60 border-zinc-100 dark:border-zinc-700/60 text-zinc-300 dark:text-zinc-600"
-                                                    )}
-                                                >
-                                                    {IconComp && <IconComp size={12} className="sm:w-[14px] sm:h-[14px]" strokeWidth={2.5} />}
-                                                    <span className="text-[11px] sm:text-xs font-extrabold leading-none mt-0.5">
-                                                        {cnt}
-                                                    </span>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-
-                                    {/* 간단 요약 (좌측 - 5줄 구성) */}
-                                    <div className="flex flex-col justify-between text-center min-w-0 py-0.5 gap-1">
+                                <div className="grid grid-cols-2 gap-3 items-stretch">
+                                    {/* 간단 요약 (좌측 카드 - 부문별 카드와 동일한 폭/라운딩) */}
+                                    <div className="p-3 sm:p-5 rounded-[1.5rem] sm:rounded-[2rem] bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-700/60 flex flex-col items-center justify-center text-center min-w-0 gap-2">
                                         <div className="flex items-center justify-center">
-                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[13px] font-extrabold bg-brand-navy text-white shrink-0">
+                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] sm:text-[13px] font-extrabold bg-brand-navy text-white shrink-0">
                                                 {catName}
                                             </span>
                                         </div>
 
                                         {dirShots.length === 0 ? (
-                                            <p className="text-[13px] font-medium text-zinc-500 dark:text-zinc-400">
+                                            <p className="text-[12px] sm:text-[13px] font-medium text-zinc-500 dark:text-zinc-400">
                                                 기록된 방향 데이터가 없습니다.
                                             </p>
                                         ) : (
@@ -1089,20 +1052,61 @@ export default function ScoreDetailPage() {
                                                         ? (DIRECTION_SUMMARY_PHRASES[topDirs[0]] || topDirs[0])
                                                         : "방향 편향 없음"}
                                                 </p>
-                                                <span className={cn(
-                                                    "w-full px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[12px] sm:text-[13px] font-bold whitespace-nowrap text-center",
-                                                    lrHasBias ? "text-zinc-700 dark:text-zinc-300" : "text-zinc-400 dark:text-zinc-500"
-                                                )}>
-                                                    {lrBiasText}
-                                                </span>
-                                                <span className={cn(
-                                                    "w-full px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[12px] sm:text-[13px] font-bold whitespace-nowrap text-center",
-                                                    distHasBias ? "text-zinc-700 dark:text-zinc-300" : "text-zinc-400 dark:text-zinc-500"
-                                                )}>
-                                                    {distBiasText}
-                                                </span>
+                                                <div className="flex flex-col gap-1.5 w-full">
+                                                    <span className={cn(
+                                                        "w-full px-2 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] sm:text-[13px] font-bold whitespace-nowrap text-center",
+                                                        lrHasBias ? "text-zinc-700 dark:text-zinc-300" : "text-zinc-400 dark:text-zinc-500"
+                                                    )}>
+                                                        {lrBiasText}
+                                                    </span>
+                                                    <span className={cn(
+                                                        "w-full px-2 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] sm:text-[13px] font-bold whitespace-nowrap text-center",
+                                                        distHasBias ? "text-zinc-700 dark:text-zinc-300" : "text-zinc-400 dark:text-zinc-500"
+                                                    )}>
+                                                        {distBiasText}
+                                                    </span>
+                                                </div>
                                             </>
                                         )}
+                                    </div>
+
+                                    {/* 3x3 방향 분포 히트맵 (우측 카드 - 부문별 카드와 동일한 폭/라운딩) */}
+                                    <div className="p-3 sm:p-5 rounded-[1.5rem] sm:rounded-[2rem] bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-700/60 flex items-center justify-center">
+                                        <div className="grid grid-cols-3 gap-1 sm:gap-1.5 p-1.5 sm:p-2 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/80 shrink-0">
+                                            {DIRECTION_MINI_CELLS.map((cell, cIdx) => {
+                                                if (!cell.dir) {
+                                                    return (
+                                                        <div key={cIdx} className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center text-xs font-bold text-zinc-300 dark:text-zinc-600 bg-zinc-50/60 dark:bg-zinc-800/40">
+                                                            ☉
+                                                        </div>
+                                                    );
+                                                }
+                                                const IconComp = cell.icon;
+                                                const cnt = counts[cell.dir] || 0;
+                                                const isTop = maxCount > 0 && cnt === maxCount;
+                                                const ratio = maxCount > 0 ? cnt / maxCount : 0;
+                                                return (
+                                                    <div
+                                                        key={cIdx}
+                                                        className={cn(
+                                                            "w-8 h-8 sm:w-10 sm:h-10 rounded-lg border flex flex-col items-center justify-center transition-colors",
+                                                            isTop
+                                                                ? "bg-brand-navy border-brand-navy text-white shadow-sm"
+                                                                : ratio >= 0.5
+                                                                    ? "bg-brand-navy/20 border-brand-navy/40 text-brand-navy dark:text-blue-200"
+                                                                    : cnt > 0
+                                                                        ? "bg-brand-navy/10 border-brand-navy/20 text-brand-navy/80 dark:text-blue-300"
+                                                                        : "bg-zinc-50 dark:bg-zinc-800/60 border-zinc-100 dark:border-zinc-700/60 text-zinc-300 dark:text-zinc-600"
+                                                        )}
+                                                    >
+                                                        {IconComp && <IconComp size={12} className="sm:w-[14px] sm:h-[14px]" strokeWidth={2.5} />}
+                                                        <span className="text-[11px] sm:text-xs font-extrabold leading-none mt-0.5">
+                                                            {cnt}
+                                                        </span>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
                                     </div>
                                 </div>
                             );
