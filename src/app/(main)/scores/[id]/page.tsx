@@ -28,6 +28,14 @@ import {
     MessageSquare,
     Send,
     Edit2,
+    ArrowUp,
+    ArrowDown,
+    ArrowLeft,
+    ArrowRight,
+    ArrowUpLeft,
+    ArrowUpRight,
+    ArrowDownLeft,
+    ArrowDownRight,
     Paperclip
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -66,6 +74,29 @@ const CATEGORY_TO_FIELD: Record<string, string> = {
     "2-3M": "distSG_Putt2_3",
     "1M": "distSG_Putt1",
 };
+
+const DIRECTION_SUMMARY_PHRASES: Record<string, string> = {
+    "좌상": "좌측으로 길게 침",
+    "상": "길게 침",
+    "우상": "우측으로 길게 침",
+    "좌": "좌측으로 침",
+    "우": "우측으로 침",
+    "좌하": "좌측으로 짧게 침",
+    "하": "짧게 침",
+    "우하": "우측으로 짧게 침",
+};
+
+const DIRECTION_MINI_CELLS: { dir: string | null; icon?: any }[] = [
+    { dir: "좌상", icon: ArrowUpLeft },
+    { dir: "상", icon: ArrowUp },
+    { dir: "우상", icon: ArrowUpRight },
+    { dir: "좌", icon: ArrowLeft },
+    { dir: null },
+    { dir: "우", icon: ArrowRight },
+    { dir: "좌하", icon: ArrowDownLeft },
+    { dir: "하", icon: ArrowDown },
+    { dir: "우하", icon: ArrowDownRight },
+];
 
 const POS_MAP: Record<string, string> = {
     "TE": "티샷",
@@ -168,6 +199,7 @@ export default function ScoreDetailPage() {
     const [isMoreOpen, setIsMoreOpen] = useState(false);
     const [userRole, setUserRole] = useState<string | null>(null);
     const [userName, setUserName] = useState<string | null>(null);
+    const [selectedDirectionCategory, setSelectedDirectionCategory] = useState<string>("");
     const [selectedPlanLabel, setSelectedPlanLabel] = useState<string | null>(null);
     const [selectedHoleDetails, setSelectedHoleDetails] = useState<{ holeNumber: number, label: string } | null>(null);
 
@@ -364,11 +396,11 @@ export default function ScoreDetailPage() {
                 const { data: directSc } = await supabase
                     .from("scorecards")
                     .select(`
-                        id, round_date, course_name, total_score, distance_unit, athlete_id, coach_id, tournament_id,
+                        id, round_date, course_name, total_score, distance_unit, athlete_id, coach_id, tournament_id, entry_mode,
                         athlete:users!scorecards_athlete_id_fkey(name),
                         coach:users!scorecards_coach_id_fkey(name),
                         holes:scorecard_holes(
-                            hole_number, par, score,
+                            hole_number, par, score, fairway_hit, gir_hit, putts,
                             shots:scorecard_shots(*)
                         )
                     `)
@@ -666,8 +698,8 @@ export default function ScoreDetailPage() {
             greenPoint: summary.greenPoint,
             puttingPoint: summary.puttingPoint,
             playContent: roundToOne(summary.playContent),
-            scoreVsContent: (summary.scoreVsContent > 0 ? "+" : "") + roundToOne(summary.scoreVsContent),
-            longVsShort: (summary.longVsShort > 0 ? "+" : "") + roundToOne(summary.longVsShort)
+            scoreVsContent: scorecard.entry_mode === "simple" ? "-" : (summary.scoreVsContent > 0 ? "+" : "") + roundToOne(summary.scoreVsContent),
+            longVsShort: scorecard.entry_mode === "simple" ? "-" : (summary.longVsShort > 0 ? "+" : "") + roundToOne(summary.longVsShort)
         },
         avgMetrics: [
             { label: "페어웨이 안착률", value: roundToOne(summary.fairwayHitRate), unit: "%" },
@@ -675,7 +707,7 @@ export default function ScoreDetailPage() {
             { label: "파세이브률", value: roundToOne(summary.parSaveRate), unit: "%" },
             { label: "퍼트수", value: summary.totalPutts, unit: "개" },
             { label: "3퍼트 이상", value: summary.threePuttCount, unit: "회" },
-            { label: "패널티/OB", value: summary.penaltyCount, unit: "개" },
+            { label: "패널티/OB", value: scorecard.entry_mode === "simple" ? "-" : summary.penaltyCount, unit: scorecard.entry_mode === "simple" ? "" : "개" },
             { label: "버디 이상수", value: summary.birdieOrBetterCount, unit: "개" },
             { label: "PAR3 평균 타수", value: Number(summary.avgPar3 || 0).toFixed(1), unit: "타" },
             { label: "PAR4 평균 타수", value: Number(summary.avgPar4 || 0).toFixed(1), unit: "타" },
@@ -855,38 +887,219 @@ export default function ScoreDetailPage() {
                 </div>
 
 
-                {/* 부문별 스코어 */}
+                {/* 부문별 스코어 (간편 모드 제외) */}
+                {scorecard?.entry_mode !== "simple" && (
                 <section className="bg-white dark:bg-zinc-900 rounded-[2.5rem] p-6 shadow-sm border border-zinc-200/60 dark:border-zinc-800/60">
                     <SectionHeader title="부문별 스코어" icon={Target} />
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         {data.sectorChanges.map((sc: any, idx: number) => {
                             const isPositive = parseFloat(sc.value) > 0;
+                            const hasDirectionFeature =
+                                scorecard?.entry_mode === "advanced" ||
+                                analysis.some((h) => h.shots.some((s) => Boolean(s.direction)));
+                            const activeDirCat =
+                                selectedDirectionCategory || data.challengePlan?.[0]?.label || "티샷 비거리";
+                            const isSectorSelected = hasDirectionFeature && activeDirCat === sc.type;
                             return (
                                 <div key={idx} className={cn(
                                     "p-3 sm:p-5 rounded-[1.5rem] sm:rounded-[2rem] border flex flex-col gap-2 sm:gap-3 transition-all",
-                                    isPositive ? "bg-blue-50/30 border-blue-100 dark:bg-blue-900/10 dark:border-blue-800/30" : "bg-red-50/30 border-red-100 dark:bg-red-900/10 dark:border-red-800/30"
+                                    isPositive ? "bg-blue-50/30 border-blue-100 dark:bg-blue-900/10 dark:border-blue-800/30" : "bg-red-50/30 border-red-100 dark:bg-red-900/10 dark:border-red-800/30",
+                                    isSectorSelected && "ring-2 ring-brand-navy/60 border-brand-navy/50"
                                 )}>
-                                    <div className="flex flex-col">
-                                        <p className="text-[13px] font-black text-zinc-400 uppercase tracking-tight">{sc.type}</p>
+                                    <button
+                                        type="button"
+                                        disabled={!hasDirectionFeature}
+                                        onClick={() => hasDirectionFeature && setSelectedDirectionCategory(sc.type)}
+                                        className={cn(
+                                            "flex flex-col w-full text-left transition-colors",
+                                            hasDirectionFeature && "cursor-pointer hover:opacity-80 rounded-xl"
+                                        )}
+                                    >
+                                        <p className={cn(
+                                            "text-[13px] font-black uppercase tracking-tight",
+                                            isSectorSelected ? "text-brand-navy dark:text-blue-400" : "text-zinc-400"
+                                        )}>
+                                            {sc.type}
+                                        </p>
                                         <p className={cn("text-[1.1rem] sm:text-[1.3rem] md:text-2xl font-black tracking-tighter text-right mt-1 truncate max-w-full", isPositive ? "text-blue-500" : "text-red-500")}>
                                             {sc.value}
                                         </p>
-                                    </div>
+                                    </button>
                                     <div className="space-y-1.5 pt-3 mt-1 border-t border-zinc-100/50 dark:border-zinc-800/50">
-                                        {sc.items.map((item: any, iIdx: number) => (
-                                            <div key={iIdx} className="flex justify-between items-center text-[clamp(10px,3.5vw,13px)] font-medium whitespace-nowrap gap-0.5">
-                                                <span className="text-zinc-500 dark:text-zinc-400 truncate">{item.name}</span>
-                                                <span className={cn("shrink-0 font-bold", item.sg >= 0 ? "text-blue-500" : "text-red-500")}>
-                                                    {item.sg > 0 ? "+" : ""}{item.sg.toFixed(1)}
-                                                </span>
-                                            </div>
-                                        ))}
+                                        {sc.items.map((item: any, iIdx: number) => {
+                                            const isSelectedCat = hasDirectionFeature && activeDirCat === item.name;
+                                            return (
+                                                <button
+                                                    key={iIdx}
+                                                    type="button"
+                                                    disabled={!hasDirectionFeature}
+                                                    onClick={() => hasDirectionFeature && setSelectedDirectionCategory(item.name)}
+                                                    className={cn(
+                                                        "w-full flex justify-between items-center text-[clamp(10px,3.5vw,13px)] font-medium whitespace-nowrap gap-0.5 transition-all text-left",
+                                                        hasDirectionFeature && "cursor-pointer hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 rounded-lg px-1.5 py-0.5 -mx-1.5",
+                                                        isSelectedCat && "bg-brand-navy/10 dark:bg-brand-navy-light/15 ring-1 ring-brand-navy/40 font-bold"
+                                                    )}
+                                                >
+                                                    <span className={cn("truncate", isSelectedCat ? "text-brand-navy dark:text-brand-navy-light font-bold" : "text-zinc-500 dark:text-zinc-400")}>{item.name}</span>
+                                                    <span className={cn("shrink-0 font-bold", item.sg >= 0 ? "text-blue-500" : "text-red-500")}>
+                                                        {item.sg > 0 ? "+" : ""}{item.sg.toFixed(1)}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             );
                         })}
                     </div>
+
+                    {/* 심화 모드: 선택된 부문별 스코어 항목의 방향 분포 히트맵 + 간단 요약 */}
+                    {(() => {
+                        const hasDirectionFeature =
+                            scorecard?.entry_mode === "advanced" ||
+                            analysis.some((h) => h.shots.some((s) => Boolean(s.direction)));
+                        if (!hasDirectionFeature) return null;
+
+                        const activeCat =
+                            selectedDirectionCategory || data.challengePlan?.[0]?.label || "티샷 비거리";
+                        const SECTOR_SUBCATEGORIES: Record<string, string[]> = {
+                            "티샷": ["티샷 비거리"],
+                            "세컨샷": ["180M이상", "150-179M", "120-149M", "90-119M"],
+                            "숏게임": ["피치샷", "벙커", "어프로치"],
+                            "퍼팅": ["9M이상", "4-8M", "2-3M", "1M"],
+                        };
+                        const targetSubCats = SECTOR_SUBCATEGORIES[activeCat] || [activeCat];
+                        const catShots = analysis.flatMap((h) => {
+                            const seen = new Set<number>();
+                            const merged: typeof h.shots = [];
+                            for (const subCat of targetSubCats) {
+                                for (const s of getRelevantShots(h.holeNumber, subCat)) {
+                                    if (!seen.has(s.shotNumber)) {
+                                        seen.add(s.shotNumber);
+                                        merged.push(s);
+                                    }
+                                }
+                            }
+                            return merged;
+                        });
+                        const dirShots = catShots.filter((s) => Boolean(s.direction));
+
+                        const counts: Record<string, number> = {};
+                        dirShots.forEach((s) => {
+                            if (s.direction) counts[s.direction] = (counts[s.direction] || 0) + 1;
+                        });
+                        const maxCount = Math.max(0, ...Object.values(counts));
+                        const topDirs = maxCount > 0
+                            ? Object.keys(counts).filter((d) => counts[d] === maxCount)
+                            : [];
+
+                        const leftCount = (counts["좌상"] || 0) + (counts["좌"] || 0) + (counts["좌하"] || 0);
+                        const rightCount = (counts["우상"] || 0) + (counts["우"] || 0) + (counts["우하"] || 0);
+                        const longCount = (counts["좌상"] || 0) + (counts["상"] || 0) + (counts["우상"] || 0);
+                        const shortCount = (counts["좌하"] || 0) + (counts["하"] || 0) + (counts["우하"] || 0);
+
+                        const lrBias =
+                            leftCount > rightCount
+                                ? `좌측 경향 ${Math.round((leftCount / dirShots.length) * 100)}%`
+                                : rightCount > leftCount
+                                    ? `우측 경향 ${Math.round((rightCount / dirShots.length) * 100)}%`
+                                    : null;
+                        const distBias =
+                            longCount > shortCount
+                                ? `길게 친 비율 ${Math.round((longCount / dirShots.length) * 100)}%`
+                                : shortCount > longCount
+                                    ? `짧게 친 비율 ${Math.round((shortCount / dirShots.length) * 100)}%`
+                                    : null;
+
+                        return (
+                            <div className="mt-5 pt-5 border-t border-zinc-100 dark:border-zinc-800">
+                                <div className="flex flex-row-reverse items-stretch justify-center gap-4 sm:gap-7 p-3 sm:p-4 rounded-2xl bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-700/60">
+                                    {/* 3x3 방향 분포 히트맵 (좌측 고정) */}
+                                    <div className="grid grid-cols-3 gap-1 sm:gap-1.5 p-1.5 sm:p-2 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/80 shrink-0">
+                                        {DIRECTION_MINI_CELLS.map((cell, cIdx) => {
+                                            if (!cell.dir) {
+                                                return (
+                                                    <div key={cIdx} className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg flex items-center justify-center text-xs font-bold text-zinc-300 dark:text-zinc-600 bg-zinc-50/60 dark:bg-zinc-800/40">
+                                                        ☉
+                                                    </div>
+                                                );
+                                            }
+                                            const IconComp = cell.icon;
+                                            const cnt = counts[cell.dir] || 0;
+                                            const isTop = maxCount > 0 && cnt === maxCount;
+                                            const ratio = maxCount > 0 ? cnt / maxCount : 0;
+                                            return (
+                                                <div
+                                                    key={cIdx}
+                                                    className={cn(
+                                                        "w-8 h-8 sm:w-10 sm:h-10 rounded-lg border flex flex-col items-center justify-center transition-colors",
+                                                        isTop
+                                                            ? "bg-brand-navy border-brand-navy text-white shadow-sm"
+                                                            : ratio >= 0.5
+                                                                ? "bg-brand-navy/20 border-brand-navy/40 text-brand-navy dark:text-blue-200"
+                                                                : cnt > 0
+                                                                    ? "bg-brand-navy/10 border-brand-navy/20 text-brand-navy/80 dark:text-blue-300"
+                                                                    : "bg-zinc-50 dark:bg-zinc-800/60 border-zinc-100 dark:border-zinc-700/60 text-zinc-300 dark:text-zinc-600"
+                                                    )}
+                                                >
+                                                    {IconComp && <IconComp size={12} className="sm:w-[14px] sm:h-[14px]" strokeWidth={2.5} />}
+                                                    <span className="text-[11px] sm:text-xs font-extrabold leading-none mt-0.5">
+                                                        {cnt}
+                                                    </span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {/* 간단 요약 (좌측) */}
+                                    <div className="flex flex-col justify-between text-center min-w-0 py-0.5">
+                                        <div className="flex items-center justify-center gap-3 whitespace-nowrap">
+                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[13px] font-extrabold bg-brand-navy text-white shrink-0">
+                                                {activeCat}
+                                            </span>
+                                            <span className="text-[13px] font-semibold text-zinc-500 dark:text-zinc-400 truncate">
+                                                방향 기록 {dirShots.length}샷
+                                            </span>
+                                        </div>
+
+                                        {dirShots.length === 0 ? (
+                                            <p className="text-[13px] font-medium text-zinc-500 dark:text-zinc-400">
+                                                기록된 방향 데이터가 없습니다.
+                                            </p>
+                                        ) : (
+                                            <>
+                                                <p className="text-[13px] sm:text-sm font-black text-zinc-900 dark:text-zinc-50 whitespace-nowrap truncate">
+                                                    주로{" "}
+                                                    <span className="text-brand-navy dark:text-blue-400">
+                                                        {topDirs.map((d) => DIRECTION_SUMMARY_PHRASES[d] || d).join(", ")}
+                                                    </span>
+                                                    <span className="ml-1 text-xs font-bold text-zinc-500 dark:text-zinc-400">
+                                                        ({maxCount}회·{Math.round((maxCount / dirShots.length) * 100)}%)
+                                                    </span>
+                                                </p>
+                                                {(lrBias || distBias) && (
+                                                    <div className="flex items-center justify-center gap-1.5 whitespace-nowrap overflow-x-auto scrollbar-hide">
+                                                        {lrBias && (
+                                                            <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[12px] sm:text-[13px] font-bold text-zinc-700 dark:text-zinc-300 shrink-0">
+                                                                {lrBias}
+                                                            </span>
+                                                        )}
+                                                        {distBias && (
+                                                            <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[12px] sm:text-[13px] font-bold text-zinc-700 dark:text-zinc-300 shrink-0">
+                                                                {distBias}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })()}
                 </section>
+                )}
 
                 {/* 주요 평균 지표 */}
                 <section className="bg-white dark:bg-zinc-900 rounded-[2.5rem] p-6 shadow-sm border border-zinc-200/60 dark:border-zinc-800/60">
@@ -1161,36 +1374,66 @@ export default function ScoreDetailPage() {
                                                                         const isPenalty = ["PA", "OB", "PS"].includes(landingPos);
                                                                         const unit = (shot.shotLabel || "").toUpperCase().includes("GR") ? "m" : "m";
                                                                         return (
-                                                                            <div key={sIdx} className="space-y-3 p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-lg border border-zinc-100 dark:border-zinc-800/50">
-                                                                                <div className="flex items-center gap-4">
-                                                                                    <div className="flex items-center gap-1.5 w-12 shrink-0">
-                                                                                        <div className="w-1 h-3 bg-zinc-300 rounded-full" />
-                                                                                        <span className="text-[10px] font-bold text-zinc-400 uppercase">시도</span>
+                                                                            <div key={sIdx} className="flex items-center justify-between gap-3 p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-lg border border-zinc-100 dark:border-zinc-800/50">
+                                                                                <div className="space-y-3 min-w-0 flex-1">
+                                                                                    <div className="flex items-center gap-4">
+                                                                                        <div className="flex items-center gap-1.5 w-12 shrink-0">
+                                                                                            <div className="w-1 h-3 bg-zinc-300 rounded-full" />
+                                                                                            <span className="text-[10px] font-bold text-zinc-400 uppercase">시도</span>
+                                                                                        </div>
+                                                                                        <p className="text-xs font-black text-zinc-800 dark:text-zinc-200 truncate">
+                                                                                            {(POS_MAP[attemptPos] || attemptPos).replace('그린 주변 어프로치', '어프로치').replace('그린 주변 벙커', '벙커')} {shot.attemptDistance > 0 ? `/ ${shot.attemptDistance}${unit}` : ""}
+                                                                                        </p>
                                                                                     </div>
-                                                                                    <p className="text-xs font-black text-zinc-800 dark:text-zinc-200">
-                                                                                        {(POS_MAP[attemptPos] || attemptPos).replace('그린 주변 어프로치', '어프로치').replace('그린 주변 벙커', '벙커')} {shot.attemptDistance > 0 ? `/ ${shot.attemptDistance}${unit}` : ""}
-                                                                                    </p>
-                                                                                </div>
-                                                                                <div className="flex items-center gap-4">
-                                                                                    <div className="flex items-center gap-1.5 w-12 shrink-0">
-                                                                                        <div className={cn("w-1 h-3 rounded-full", isPenalty ? "bg-red-500" : "bg-sky-500")} />
-                                                                                        <span className={cn("text-[10px] font-bold uppercase", isPenalty ? "text-red-500" : "text-zinc-400")}>
-                                                                                            {isPenalty ? "패널티" : "결과"}
-                                                                                        </span>
+                                                                                    <div className="flex items-center gap-4">
+                                                                                        <div className="flex items-center gap-1.5 w-12 shrink-0">
+                                                                                            <div className={cn("w-1 h-3 rounded-full", isPenalty ? "bg-red-500" : "bg-sky-500")} />
+                                                                                            <span className={cn("text-[10px] font-bold uppercase", isPenalty ? "text-red-500" : "text-zinc-400")}>
+                                                                                                {isPenalty ? "패널티" : "결과"}
+                                                                                            </span>
+                                                                                        </div>
+                                                                                        <p className={cn("text-xs font-black truncate", isPenalty ? "text-red-600 dark:text-red-400" : "text-zinc-800 dark:text-zinc-200")}>
+                                                                                            {isPenalty ? "패널티" : (POS_MAP[landingPos] || landingPos).replace('그린 주변 어프로치', '어프로치').replace('그린 주변 벙커', '벙커')} {shot.remainingDistance > 0 ? `/ ${shot.remainingDistance}${unit}` : ""}
+                                                                                        </p>
                                                                                     </div>
-                                                                                    <p className={cn("text-xs font-black", isPenalty ? "text-red-600 dark:text-red-400" : "text-zinc-800 dark:text-zinc-200")}>
-                                                                                        {isPenalty ? "패널티" : (POS_MAP[landingPos] || landingPos).replace('그린 주변 어프로치', '어프로치').replace('그린 주변 벙커', '벙커')} {shot.remainingDistance > 0 ? `/ ${shot.remainingDistance}${unit}` : ""}
-                                                                                    </p>
-                                                                                </div>
-                                                                                <div className="flex items-center gap-4">
-                                                                                    <div className="flex items-center gap-1.5 w-12 shrink-0">
-                                                                                        <div className="w-1 h-3 bg-zinc-300 dark:bg-zinc-600 rounded-full" />
-                                                                                        <span className="text-[10px] font-bold text-zinc-400 uppercase">점수</span>
+                                                                                    <div className="flex items-center gap-4">
+                                                                                        <div className="flex items-center gap-1.5 w-12 shrink-0">
+                                                                                            <div className="w-1 h-3 bg-zinc-300 dark:bg-zinc-600 rounded-full" />
+                                                                                            <span className="text-[10px] font-bold text-zinc-400 uppercase">점수</span>
+                                                                                        </div>
+                                                                                        <p className={cn("text-xs font-black", shot.shotSG < 0 ? "text-red-500" : shot.shotSG > 0 ? "text-blue-500" : "text-zinc-800 dark:text-zinc-200")}>
+                                                                                            {shot.shotSG > 0 ? "+" : ""}{Number(shot.shotSG || 0).toFixed(1)}
+                                                                                        </p>
                                                                                     </div>
-                                                                                    <p className={cn("text-xs font-black", shot.shotSG < 0 ? "text-red-500" : shot.shotSG > 0 ? "text-blue-500" : "text-zinc-800 dark:text-zinc-200")}>
-                                                                                        {shot.shotSG > 0 ? "+" : ""}{Number(shot.shotSG || 0).toFixed(1)}
-                                                                                    </p>
                                                                                 </div>
+                                                                                {(scorecard?.entry_mode === "advanced" || shot.direction) && (
+                                                                                    <div className="grid grid-cols-3 gap-0.5 shrink-0 p-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/80">
+                                                                                        {DIRECTION_MINI_CELLS.map((cell, cIdx) => {
+                                                                                            if (!cell.dir) {
+                                                                                                return (
+                                                                                                    <div key={cIdx} className="w-5 h-5 flex items-center justify-center text-[9px] text-zinc-300 dark:text-zinc-600">
+                                                                                                        •
+                                                                                                    </div>
+                                                                                                );
+                                                                                            }
+                                                                                            const IconComp = cell.icon;
+                                                                                            const isSelected = shot.direction === cell.dir;
+                                                                                            return (
+                                                                                                <div
+                                                                                                    key={cIdx}
+                                                                                                    className={cn(
+                                                                                                        "w-5 h-5 rounded flex items-center justify-center border transition-colors",
+                                                                                                        isSelected
+                                                                                                            ? "bg-brand-navy border-brand-navy text-white shadow-xs"
+                                                                                                            : "bg-zinc-50 dark:bg-zinc-800 border-zinc-100 dark:border-zinc-700/60 text-zinc-300 dark:text-zinc-600"
+                                                                                                    )}
+                                                                                                >
+                                                                                                    {IconComp && <IconComp size={11} strokeWidth={2.5} />}
+                                                                                                </div>
+                                                                                            );
+                                                                                        })}
+                                                                                    </div>
+                                                                                )}
                                                                             </div>
                                                                         );
                                                                     })}

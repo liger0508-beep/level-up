@@ -3,7 +3,8 @@
 import { useState, useMemo, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-    ChevronLeft, ChevronRight, Search, X, Calendar, ChevronDown, Check, MessageSquare
+    ChevronLeft, ChevronRight, Search, X, Calendar, ChevronDown, Check, MessageSquare,
+    ArrowUp, ArrowDown, ArrowLeft, ArrowRight, ArrowUpLeft, ArrowUpRight, ArrowDownLeft, ArrowDownRight, Compass, Minus, Plus
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DatePickerInput } from "@/components/ui/DatePickerInput";
@@ -76,10 +77,32 @@ const BALL_LOCATIONS = [
 
 // ── Types ─────────────────────────────────────────────────────
 
+type ScoreEntryMode = "simple" | "standard" | "advanced";
+type ShotDirection = "좌상" | "상" | "우상" | "좌" | "우" | "좌하" | "하" | "우하";
+
+const ENTRY_MODE_OPTIONS: { key: ScoreEntryMode; label: string }[] = [
+    { key: "simple", label: "간편" },
+    { key: "standard", label: "표준" },
+    { key: "advanced", label: "심화" },
+];
+
+const DIRECTION_CELLS: { dir: ShotDirection | null; label: string; icon?: any }[] = [
+    { dir: "좌상", label: "좌상", icon: ArrowUpLeft },
+    { dir: "상", label: "상", icon: ArrowUp },
+    { dir: "우상", label: "우상", icon: ArrowUpRight },
+    { dir: "좌", label: "좌", icon: ArrowLeft },
+    { dir: null, label: "해제" },
+    { dir: "우", label: "우", icon: ArrowRight },
+    { dir: "좌하", label: "좌하", icon: ArrowDownLeft },
+    { dir: "하", label: "하", icon: ArrowDown },
+    { dir: "우하", label: "우하", icon: ArrowDownRight },
+];
+
 interface Shot {
     location: string;
     distance: string;
     memo?: string;
+    direction?: ShotDirection | "";
 }
 
 interface HoleData {
@@ -87,6 +110,10 @@ interface HoleData {
     shots: Shot[];
     markerScore?: string;
     markerPutts?: string;
+    fairwayHit?: boolean;
+    girHit?: boolean;
+    putts?: number;
+    simpleScore?: number;
 }
 
 // ── Helpers ───────────────────────────────────────────────────
@@ -141,6 +168,40 @@ function calcHoleScore(shots: Shot[], par: number): number {
     return idx - par;
 }
 
+function getHoleRelScore(h: HoleData, mode: ScoreEntryMode): number {
+    if (h.par <= 0) return 0;
+    if (mode === "simple") {
+        return (h.simpleScore ?? h.par) - h.par;
+    }
+    return calcHoleScore(h.shots, h.par);
+}
+
+function getHoleGrossScore(h: HoleData, mode: ScoreEntryMode): number {
+    if (h.par <= 0) return 0;
+    if (mode === "simple") {
+        return h.simpleScore ?? h.par;
+    }
+    const idx = h.shots.findIndex(s => s.location === "홀인" || s.location === "HI");
+    return idx > 0 ? idx : 0;
+}
+
+function isHoleCompleted(h: HoleData, mode: ScoreEntryMode): boolean {
+    if (h.par <= 0) return false;
+    if (mode === "simple") return true;
+    const hasHoleIn = h.shots.some(s => s.location === "홀인" || s.location === "HI");
+    if (!hasHoleIn) return false;
+    return !h.shots.some((shot, idx) =>
+        checkDistanceRequired(idx, shot, h.shots, h.par) &&
+        (shot.distance === null || shot.distance === undefined || shot.distance.trim() === "")
+    );
+}
+
+function isMissingColumnError(err: any): boolean {
+    if (!err) return false;
+    const msg = `${err.message || ""} ${err.details || ""} ${err.hint || ""}`.toLowerCase();
+    return err.code === "42703" || err.code === "PGRST204" || msg.includes("column") || msg.includes("schema cache");
+}
+
 // ── Page Component ────────────────────────────────────────────
 
 export default function ScoreCreatePage() {
@@ -191,6 +252,8 @@ function ScoreCreateContent() {
     const [roundDate, setRoundDate] = useState(() => formatLocalDate(new Date()));
     const [category, setCategory] = useState(searchParams.get("tournament_id") ? "대회" : "연습");
     const [golfCourse, setGolfCourse] = useState("");
+    const [entryMode, setEntryMode] = useState<ScoreEntryMode>("standard");
+    const [directionPickerShotIdx, setDirectionPickerShotIdx] = useState<number | null>(null);
     const [tournamentId, setTournamentId] = useState<string | null>(searchParams.get("tournament_id"));
     const [selectedMarker, setSelectedMarker] = useState("");
 
@@ -295,8 +358,7 @@ function ScoreCreateContent() {
 
             const computedTotalScore = holes.reduce((acc, h) => {
                 if (h.par === 0) return acc;
-                const idx = h.shots.findIndex(s => s.location === "홀인" || s.location === "HI");
-                return acc + (idx > 0 ? idx : 0);
+                return acc + getHoleGrossScore(h, entryMode);
             }, 0);
 
             const supabase = createClient();
@@ -315,7 +377,7 @@ function ScoreCreateContent() {
             }
 
             if (targetId && targetId !== 'draft') {
-                const { error: updateErr } = await supabase.from("scorecards").update({
+                const baseUpdate = {
                     total_score: computedTotalScore,
                     is_final: isOriginallyFinal.current ? true : false,
                     hole_count: holes.filter(h => h.par > 0).length,
@@ -326,10 +388,18 @@ function ScoreCreateContent() {
                     tournament_id: tournamentId || null,
                     tournament_round: tournamentId ? tournamentRound : null,
                     marker_id: resolvedMarkerId || null
+                };
+                let { error: updateErr } = await supabase.from("scorecards").update({
+                    ...baseUpdate,
+                    entry_mode: entryMode,
                 }).eq("id", targetId);
+                if (updateErr && isMissingColumnError(updateErr)) {
+                    const retry = await supabase.from("scorecards").update(baseUpdate).eq("id", targetId);
+                    updateErr = retry.error;
+                }
                 if (updateErr) throw updateErr;
             } else {
-                const { data: sc, error: insertErr } = await supabase.from("scorecards").insert({
+                const baseInsert = {
                     athlete_id: userData.id,
                     coach_id: user?.id ?? null,
                     round_date: roundDate,
@@ -342,7 +412,16 @@ function ScoreCreateContent() {
                     tournament_id: tournamentId || null,
                     tournament_round: tournamentId ? tournamentRound : null,
                     marker_id: resolvedMarkerId || null
+                };
+                let { data: sc, error: insertErr } = await supabase.from("scorecards").insert({
+                    ...baseInsert,
+                    entry_mode: entryMode,
                 }).select("id").single();
+                if (insertErr && isMissingColumnError(insertErr)) {
+                    const retry = await supabase.from("scorecards").insert(baseInsert).select("id").single();
+                    sc = retry.data;
+                    insertErr = retry.error;
+                }
                 if (insertErr) throw insertErr;
                 if (sc) {
                     targetId = sc.id;
@@ -357,11 +436,11 @@ function ScoreCreateContent() {
             const { error: holeDelErr } = await supabase.from("scorecard_holes").delete().eq("scorecard_id", targetId);
             if (holeDelErr) throw holeDelErr;
 
-            const holesToInsert = holes.slice(0, saveHolesCount)
+            const holesToInsertBase = holes.slice(0, saveHolesCount)
                 .map((h, idx) => ({ h, idx }))
                 .filter(({ h }) => h.par > 0)
                 .map(({ h, idx }) => {
-                    const calculatedScore = h.par > 0 ? calcHoleScore(h.shots, h.par) + h.par : 0;
+                    const calculatedScore = getHoleGrossScore(h, entryMode);
                     return {
                         scorecard_id: targetId,
                         hole_number: idx + 1,
@@ -370,17 +449,39 @@ function ScoreCreateContent() {
                     };
                 });
 
+            const holesToInsertExtended = holes.slice(0, saveHolesCount)
+                .map((h, idx) => ({ h, idx }))
+                .filter(({ h }) => h.par > 0)
+                .map(({ h, idx }) => {
+                    const calculatedScore = getHoleGrossScore(h, entryMode);
+                    return {
+                        scorecard_id: targetId,
+                        hole_number: idx + 1,
+                        par: h.par,
+                        score: calculatedScore > 0 ? calculatedScore : -1,
+                        fairway_hit: entryMode === "simple" ? (h.par === 3 ? null : (h.fairwayHit ?? true)) : null,
+                        gir_hit: entryMode === "simple" ? (h.girHit ?? true) : null,
+                        putts: entryMode === "simple" ? (h.putts ?? 2) : null,
+                    };
+                });
+
             let insertedHoles: any[] | null = null;
-            if (holesToInsert.length > 0) {
-                const { data, error: holesErr } = await supabase.from("scorecard_holes").insert(holesToInsert).select("id, hole_number");
+            if (holesToInsertExtended.length > 0) {
+                let { data, error: holesErr } = await supabase.from("scorecard_holes").insert(holesToInsertExtended).select("id, hole_number");
+                if (holesErr && isMissingColumnError(holesErr)) {
+                    const retry = await supabase.from("scorecard_holes").insert(holesToInsertBase).select("id, hole_number");
+                    data = retry.data;
+                    holesErr = retry.error;
+                }
                 if (holesErr) throw holesErr;
                 insertedHoles = data;
             }
             
-            if (insertedHoles && insertedHoles.length > 0) {
+            if (entryMode !== "simple" && insertedHoles && insertedHoles.length > 0) {
                 const holeIdMap = new Map(insertedHoles.map((h: any) => [h.hole_number, h.id]));
                 const isYard = distanceUnit.includes("야드");
-                const shotsToInsert: any[] = [];
+                const shotsToInsertBase: any[] = [];
+                const shotsToInsertExtended: any[] = [];
                 
                 holes.slice(0, saveHolesCount).forEach((h, hIdx) => {
                     const holeNumber = hIdx + 1;
@@ -397,7 +498,7 @@ function ScoreCreateContent() {
                         const shotValue = encodeShotValue(shot.location, isNaN(distMeter) ? "" : distMeter.toString(), h.par, sIdx);
                         const code = LOCATION_ABBR[shot.location] ?? shot.location.toUpperCase();
 
-                        shotsToInsert.push({
+                        const baseRow = {
                             hole_id: holeId,
                             scorecard_id: targetId,
                             hole_number: holeNumber,
@@ -406,12 +507,21 @@ function ScoreCreateContent() {
                             location_code: code,
                             distance: (!isNaN(distMeter) && distMeter > 0) ? distMeter : null,
                             memo: shot.memo || null,
+                        };
+                        shotsToInsertBase.push(baseRow);
+                        shotsToInsertExtended.push({
+                            ...baseRow,
+                            direction: entryMode === "advanced" ? (shot.direction || null) : null,
                         });
                     });
                 });
 
-                if (shotsToInsert.length > 0) {
-                    const { error: shotsErr } = await supabase.from("scorecard_shots").insert(shotsToInsert);
+                if (shotsToInsertExtended.length > 0) {
+                    let { error: shotsErr } = await supabase.from("scorecard_shots").insert(shotsToInsertExtended);
+                    if (shotsErr && isMissingColumnError(shotsErr)) {
+                        const retry = await supabase.from("scorecard_shots").insert(shotsToInsertBase);
+                        shotsErr = retry.error;
+                    }
                     if (shotsErr) throw shotsErr;
                 }
             }
@@ -439,10 +549,7 @@ function ScoreCreateContent() {
 
                 if (resolvedMarkerId) {
                     const markerTotalScore = markerScoresToInsert.reduce((sum, curr) => sum + curr.score, 0);
-                    const completedCount = holes.filter(h => {
-                        if (h.par === 0) return false;
-                        return h.shots.some(s => s.location === "홀인" || s.location === "HI");
-                    }).length;
+                    const completedCount = holes.filter(h => isHoleCompleted(h, entryMode)).length;
 
                     await supabase.from("tournament_leaderboards").upsert({
                         tournament_id: tournamentId,
@@ -513,6 +620,9 @@ function ScoreCreateContent() {
                 setGolfCourse(draft.golfCourse || "");
                 setCategory(draft.category || "연습");
                 setDistanceUnit(draft.distanceUnit || "미터 (m)");
+                const restoredMode: ScoreEntryMode =
+                    draft.entryMode === "simple" || draft.entryMode === "advanced" ? draft.entryMode : "standard";
+                setEntryMode(restoredMode);
                 
                 if (draft.holes && draft.holes.length > 0) {
                     const newHoles = [...holes];
@@ -521,22 +631,27 @@ function ScoreCreateContent() {
                         if (hIdx >= 0 && hIdx < 18) {
                             newHoles[hIdx] = {
                                 par: h.par || 0,
-                                shots: Array.isArray(h.shots) ? [...h.shots] : []
+                                shots: Array.isArray(h.shots) ? [...h.shots] : [],
+                                fairwayHit: h.fairwayHit,
+                                girHit: h.girHit,
+                                putts: h.putts,
+                                simpleScore: h.simpleScore,
                             };
                             if (h.par > 0) {
                                 lastSavedHole = hIdx + 1;
                             }
-                            // 빈 칸이 필요한 경우 추가
-                            const lastShot = newHoles[hIdx].shots[newHoles[hIdx].shots.length - 1];
-                            if (!lastShot || (lastShot.location !== "홀인" && lastShot.location !== "HI")) {
-                                newHoles[hIdx].shots.push({ location: "", distance: "", memo: "" });
+                            if (restoredMode !== "simple") {
+                                const lastShot = newHoles[hIdx].shots[newHoles[hIdx].shots.length - 1];
+                                if (!lastShot || (lastShot.location !== "홀인" && lastShot.location !== "HI")) {
+                                    newHoles[hIdx].shots.push({ location: "", distance: "", memo: "" });
+                                }
                             }
                         }
                     });
                     
                     if (lastSavedHole > 0 && lastSavedHole < 18) {
                         const lastHoleData = newHoles[lastSavedHole - 1];
-                        const isComplete = lastHoleData.shots.some(s => s.location === "홀인" || s.location === "HI");
+                        const isComplete = isHoleCompleted(lastHoleData, restoredMode);
                         if (isComplete) {
                             lastSavedHole += 1;
                         }
@@ -553,19 +668,37 @@ function ScoreCreateContent() {
 
             // DB에서 로드 시도 (이전 방식)
             const supabase = createClient();
-            const { data: sc, error } = await supabase
+            let { data: sc, error } = await supabase
                 .from("scorecards")
                 .select(`
-                    id, round_date, course_name, total_score, distance_unit, weather, is_final, marker_id, tournament_id, tournament_round,
+                    id, round_date, course_name, total_score, distance_unit, weather, is_final, marker_id, tournament_id, tournament_round, entry_mode,
                     athlete:users!scorecards_athlete_id_fkey(name),
                     holes:scorecard_holes(
-                        id, hole_number, par, score,
+                        id, hole_number, par, score, fairway_hit, gir_hit, putts,
                         shots:scorecard_shots(*)
                     ),
                     marker_scores:tournament_marker_scores(hole_number, score, putts)
                 `)
                 .eq("id", editId)
                 .single();
+
+            if (error && isMissingColumnError(error)) {
+                const fallback = await supabase
+                    .from("scorecards")
+                    .select(`
+                        id, round_date, course_name, total_score, distance_unit, weather, is_final, marker_id, tournament_id, tournament_round,
+                        athlete:users!scorecards_athlete_id_fkey(name),
+                        holes:scorecard_holes(
+                            id, hole_number, par, score,
+                            shots:scorecard_shots(*)
+                        ),
+                        marker_scores:tournament_marker_scores(hole_number, score, putts)
+                    `)
+                    .eq("id", editId)
+                    .single();
+                sc = fallback.data as any;
+                error = fallback.error;
+            }
 
             if (error || !sc) {
                 console.error("Error fetching scorecard:", error);
@@ -579,6 +712,11 @@ function ScoreCreateContent() {
             setGolfCourse(sc.course_name || "");
             setCategory(sc.weather || "연습");
             setDistanceUnit(sc.distance_unit === "yard" ? "야드 (y)" : "미터 (m)");
+            const loadedMode: ScoreEntryMode =
+                (sc as any).entry_mode === "simple" || (sc as any).entry_mode === "advanced"
+                    ? (sc as any).entry_mode
+                    : "standard";
+            setEntryMode(loadedMode);
             
             if (sc.tournament_id) {
                 setTournamentId(sc.tournament_id);
@@ -612,7 +750,11 @@ function ScoreCreateContent() {
                             par: h.par,
                             markerScore: mScoreData ? mScoreData.score?.toString() : "",
                             markerPutts: mScoreData ? mScoreData.putts?.toString() : "",
-                            shots: h.shots.sort((a: any, b: any) => a.shot_number - b.shot_number).map((s: any) => {
+                            fairwayHit: h.par === 3 ? false : (h.fairway_hit ?? true),
+                            girHit: h.gir_hit ?? true,
+                            putts: typeof h.putts === "number" ? h.putts : 2,
+                            simpleScore: h.score > 0 ? h.score : h.par,
+                            shots: (h.shots || []).sort((a: any, b: any) => a.shot_number - b.shot_number).map((s: any) => {
                                 const parts = (s.shot_value || "").split(" / ");
                                 const locCode = parts[0];
                                 const locName = Object.keys(LOCATION_ABBR).find(k => LOCATION_ABBR[k] === locCode) || locCode;
@@ -620,13 +762,16 @@ function ScoreCreateContent() {
                                 return {
                                     location: locName,
                                     distance: s.distance?.toString() || "",
-                                    memo: s.memo || ""
+                                    memo: s.memo || "",
+                                    direction: (s.direction || "") as ShotDirection | "",
                                 };
                             })
                         };
-                        const lastShot = newHoles[hIdx].shots[newHoles[hIdx].shots.length - 1];
-                        if (!lastShot || (lastShot.location !== "홀인" && lastShot.location !== "HI")) {
-                            newHoles[hIdx].shots.push({ location: "", distance: "" });
+                        if (loadedMode !== "simple") {
+                            const lastShot = newHoles[hIdx].shots[newHoles[hIdx].shots.length - 1];
+                            if (!lastShot || (lastShot.location !== "홀인" && lastShot.location !== "HI")) {
+                                newHoles[hIdx].shots.push({ location: "", distance: "" });
+                            }
                         }
                     }
                 });
@@ -720,15 +865,7 @@ function ScoreCreateContent() {
     const submitNineHoles = async (e: React.MouseEvent) => {
         e.preventDefault();
         
-        const completedCount = holes.filter(h => {
-            if (h.par === 0) return false;
-            const hasHoleIn = h.shots.some(s => s.location === "홀인" || s.location === "HI");
-            if (!hasHoleIn) return false;
-            const hasMissingDist = h.shots.some((shot, idx) => {
-                return checkDistanceRequired(idx, shot, h.shots, h.par) && (shot.distance === null || shot.distance === undefined || shot.distance.trim() === "");
-            });
-            return !hasMissingDist;
-        }).length;
+        const completedCount = holes.filter(h => isHoleCompleted(h, entryMode)).length;
         
         if (completedCount < 9) {
             alert(`최소 9개의 홀을 완성해야 합니다. (현재 ${completedCount}개 완료)`);
@@ -747,13 +884,8 @@ function ScoreCreateContent() {
     const [submitModalScorecardId, setSubmitModalScorecardId] = useState<string | null>(null);
 
     const isAllHolesCompleted = useMemo(() => {
-        return holes.every(h => {
-            if (h.par === 0) return false;
-            const hasHoleIn = h.shots.some(s => s.location === "홀인");
-            if (!hasHoleIn) return false;
-            return !h.shots.some((s, idx) => checkDistanceRequired(idx, s, h.shots, h.par) && s.distance.trim() === "");
-        });
-    }, [holes]);
+        return holes.every(h => isHoleCompleted(h, entryMode));
+    }, [holes, entryMode]);
 
     const saveCurrentAndNext = async (forced: boolean = false, isNext: boolean = true) => {
         const currentHoleData = holes[currentHole - 1];
@@ -771,6 +903,20 @@ function ScoreCreateContent() {
 
         if (currentHoleData.par === 0) {
             setValidationError("Par를 선택해주세요.");
+            return;
+        }
+
+        if (entryMode === "simple") {
+            setValidationError(null);
+            if (forced) {
+                setHasSaveOccurred(true);
+                enqueueSaveDraft();
+            }
+            setDistanceErrors(new Set());
+            if (isNext) {
+                setCurrentHole(h => h === 18 ? 1 : h + 1);
+                setShowSgTable(false);
+            }
             return;
         }
 
@@ -957,12 +1103,69 @@ function ScoreCreateContent() {
         
         setHoles(prev => {
             const next = [...prev];
-            next[currentHole - 1] = {
-                par,
-                shots: getDefaultShots(par), // PAR 변경 시 샷 초기화
-                markerScore: next[currentHole - 1].markerScore,
-                markerPutts: next[currentHole - 1].markerPutts,
-            };
+            if (entryMode === "simple") {
+                next[currentHole - 1] = {
+                    par,
+                    shots: [],
+                    fairwayHit: par === 3 ? false : true,
+                    girHit: true,
+                    putts: 2,
+                    simpleScore: par,
+                    markerScore: next[currentHole - 1].markerScore,
+                    markerPutts: next[currentHole - 1].markerPutts,
+                };
+            } else {
+                next[currentHole - 1] = {
+                    par,
+                    shots: getDefaultShots(par), // PAR 변경 시 샷 초기화
+                    markerScore: next[currentHole - 1].markerScore,
+                    markerPutts: next[currentHole - 1].markerPutts,
+                };
+            }
+            return next;
+        });
+    };
+
+    const handleEntryModeChange = (nextMode: ScoreEntryMode) => {
+        if (nextMode === entryMode) return;
+        const isCrossingSimple =
+            (entryMode === "simple" && nextMode !== "simple") ||
+            (entryMode !== "simple" && nextMode === "simple");
+        if (isCrossingSimple) {
+            const hasEnteredData = holes.some(h => h.par > 0);
+            if (hasEnteredData) {
+                if (!confirm("작성 버전을 변경하면 현재 입력된 홀 기록이 초기화됩니다. 계속하시겠습니까?")) {
+                    return;
+                }
+            }
+            setHoles(
+                Array.from({ length: 18 }, () => ({
+                    par: 0,
+                    shots: nextMode === "simple" ? [] : buildDefaultShots(),
+                }))
+            );
+            setCurrentHole(1);
+            setShowSgTable(false);
+            setDistanceErrors(new Set());
+            setValidationError(null);
+        }
+        setEntryMode(nextMode);
+    };
+
+    const updateSimpleHoleField = (patch: Partial<Pick<HoleData, "fairwayHit" | "girHit" | "putts" | "simpleScore">>) => {
+        setHoles(prev => {
+            const next = [...prev];
+            next[currentHole - 1] = { ...next[currentHole - 1], ...patch };
+            return next;
+        });
+    };
+
+    const updateShotDirection = (shotIndex: number, direction: ShotDirection | "") => {
+        setHoles(prev => {
+            const next = [...prev];
+            const shots = [...next[currentHole - 1].shots];
+            shots[shotIndex] = { ...shots[shotIndex], direction };
+            next[currentHole - 1] = { ...next[currentHole - 1], shots };
             return next;
         });
     };
@@ -1044,12 +1247,12 @@ function ScoreCreateContent() {
         });
     };
 
-    const holeScore = holeData.par > 0 ? calcHoleScore(holeData.shots, holeData.par) : 0;
-    const isCurrentHoleComplete = holeData.shots.findIndex(s => s.location === "홀인" || s.location === "HI") > 0;
+    const holeScore = holeData.par > 0 ? getHoleRelScore(holeData, entryMode) : 0;
+    const isCurrentHoleComplete = isHoleCompleted(holeData, entryMode);
 
     // 합산 스코어 = 순서에 상관없이 지금까지 입력된 모든 홀의 누적 타수 (언더파/오버파)
     const totalScore = holes.reduce((acc, h) => {
-        return acc + calcHoleScore(h.shots, h.par);
+        return acc + getHoleRelScore(h, entryMode);
     }, 0);
 
     const markerTotalScore = holes.reduce((acc, h) => {
@@ -1094,6 +1297,11 @@ function ScoreCreateContent() {
 
             if (!hasAnyData) continue; // Skip unplayed holes (par is 0)
 
+            if (entryMode === "simple") {
+                completedCount++;
+                continue;
+            }
+
             const hasHoleIn = h.shots.some(s => s.location === "홀인" || s.location === "HI");
             
             let hasMissingDist = false;
@@ -1129,47 +1337,48 @@ function ScoreCreateContent() {
             }
         }
 
-        // Global validation for 30m rule across all filled holes
-        const allowedCodesAt30m = ["GR", "GB", "GA", "HI", "-"];
-        for (let i = 0; i < 18; i++) {
-            const h = holes[i];
-            const hasAnyData = h.par > 0 || h.shots.some(s => s.location !== "" && s.location !== "티박스");
-            if (!hasAnyData) continue;
+        // Global validation for 30m rule across all filled holes (standard/advanced only)
+        if (entryMode !== "simple") {
+            const allowedCodesAt30m = ["GR", "GB", "GA", "HI", "-"];
+            for (let i = 0; i < 18; i++) {
+                const h = holes[i];
+                const hasAnyData = h.par > 0 || h.shots.some(s => s.location !== "" && s.location !== "티박스");
+                if (!hasAnyData) continue;
 
-            let errorMsg: string | null = null;
-            
-            for (const shot of h.shots) {
-                const distVal = shot.distance ? parseInt(shot.distance, 10) : NaN;
-                if (!isNaN(distVal) && distVal > 0) {
-                    const locName = (shot.location || "").trim();
-                    const code = LOCATION_ABBR[locName] || locName;
-                    
-                    // 30m 이내 부적절 위치
-                    if (distVal <= 30 && !allowedCodesAt30m.includes(code)) {
-                        errorMsg = "30미터 안쪽은 그린주변 어프로치 혹은 그린주변 벙커를 선택해 주세요";
-                        break;
-                    }
-                    
-                    // 30m 초과 그린 혹은 그린주변 위치
-                    if (distVal > 30 && (code === "GA" || code === "GB" || code === "GR")) {
-                        errorMsg = "그린, 그린주변 어프로치 혹은 그린주변 벙커는 30미터 이내로 작성해 주세요";
-                        break;
+                let errorMsg: string | null = null;
+                
+                for (const shot of h.shots) {
+                    const distVal = shot.distance ? parseInt(shot.distance, 10) : NaN;
+                    if (!isNaN(distVal) && distVal > 0) {
+                        const locName = (shot.location || "").trim();
+                        const code = LOCATION_ABBR[locName] || locName;
+                        
+                        // 30m 이내 부적절 위치
+                        if (distVal <= 30 && !allowedCodesAt30m.includes(code)) {
+                            errorMsg = "30미터 안쪽은 그린주변 어프로치 혹은 그린주변 벙커를 선택해 주세요";
+                            break;
+                        }
+                        
+                        // 30m 초과 그린 혹은 그린주변 위치
+                        if (distVal > 30 && (code === "GA" || code === "GB" || code === "GR")) {
+                            errorMsg = "그린, 그린주변 어프로치 혹은 그린주변 벙커는 30미터 이내로 작성해 주세요";
+                            break;
+                        }
                     }
                 }
-            }
 
-            if (errorMsg) {
-                const holeNum = i + 1;
-                setValidationError(`${holeNum}번 홀: ${errorMsg}`);
-                setCurrentHole(holeNum);
-                return;
+                if (errorMsg) {
+                    const holeNum = i + 1;
+                    setValidationError(`${holeNum}번 홀: ${errorMsg}`);
+                    setCurrentHole(holeNum);
+                    return;
+                }
             }
         }
 
         const computedTotalScore = holes.reduce((acc, h) => {
             if (h.par === 0) return acc;
-            const idx = h.shots.findIndex(s => s.location === "홀인" || s.location === "HI");
-            return acc + (idx > 0 ? idx : 0);
+            return acc + getHoleGrossScore(h, entryMode);
         }, 0);
 
         setIsSaving(true);
@@ -1219,50 +1428,80 @@ function ScoreCreateContent() {
             let scorecardId = draftIdRef.current || editId;
 
             if (scorecardId && scorecardId !== 'draft') {
-                const { error: scErr } = await supabase
+                const baseUpdate = {
+                    total_score: computedTotalScore,
+                    is_final: true,
+                    hole_count: completedCount,
+                    tournament_id: finalTournamentId || null,
+                    tournament_round: finalTournamentId ? tournamentRound : null,
+                    marker_id: markerId || null
+                };
+                let { error: scErr } = await supabase
                     .from("scorecards")
                     .update({
-                        total_score: computedTotalScore,
-                        is_final: true,
-                        hole_count: completedCount,
-                        tournament_id: finalTournamentId || null,
-                        tournament_round: finalTournamentId ? tournamentRound : null,
-                        marker_id: markerId || null
+                        ...baseUpdate,
+                        entry_mode: entryMode,
                     })
                     .eq("id", scorecardId);
+                if (scErr && isMissingColumnError(scErr)) {
+                    const retry = await supabase.from("scorecards").update(baseUpdate).eq("id", scorecardId);
+                    scErr = retry.error;
+                }
                 if (scErr) throw new Error(`스코어카드 업데이트 실패: ${scErr.message}`);
             } else {
-                const { data: sc, error: scErr } = await supabase
+                const baseInsert = {
+                    athlete_id:    athleteId,
+                    coach_id:      coachId,
+                    round_date:    roundDate,
+                    course_name:   golfCourse,
+                    weather:       category,
+                    total_score:   computedTotalScore,
+                    distance_unit: distanceUnit.includes("야드") ? "yard" : "meter",
+                    is_final:      true,
+                    hole_count:    completedCount,
+                    tournament_id: finalTournamentId || null,
+                    tournament_round: finalTournamentId ? tournamentRound : null,
+                    marker_id:     markerId || null
+                };
+                let { data: sc, error: scErr } = await supabase
                     .from("scorecards")
                     .insert({
-                        athlete_id:    athleteId,
-                        coach_id:      coachId,
-                        round_date:    roundDate,
-                        course_name:   golfCourse,
-                        weather:       category,
-                        total_score:   computedTotalScore,
-                        distance_unit: distanceUnit.includes("야드") ? "yard" : "meter",
-                        is_final:      true,
-                        hole_count:    completedCount,
-                        tournament_id: finalTournamentId || null,
-                        tournament_round: finalTournamentId ? tournamentRound : null,
-                        marker_id:     markerId || null
+                        ...baseInsert,
+                        entry_mode: entryMode,
                     })
                     .select("id")
                     .single();
+                if (scErr && isMissingColumnError(scErr)) {
+                    const retry = await supabase.from("scorecards").insert(baseInsert).select("id").single();
+                    sc = retry.data;
+                    scErr = retry.error;
+                }
                 if (scErr || !sc) throw new Error(`스코어카드 저장 실패: ${scErr?.message}`);
                 scorecardId = sc.id;
             }
 
             // 4. 모든 홀 데이터를 배열로 준비 (Batch Insert용)
-            const holesToInsert = holes
+            const holesToInsertBase = holes
                 .map((h, idx) => ({ h, idx }))
                 .filter(({ h }) => h.par > 0)
                 .map(({ h, idx }) => ({
                     scorecard_id: scorecardId,
                     hole_number:  idx + 1,
                     par:          h.par,
-                    score:        calcHoleScore(h.shots, h.par) + h.par,
+                    score:        getHoleGrossScore(h, entryMode),
+                }));
+
+            const holesToInsertExtended = holes
+                .map((h, idx) => ({ h, idx }))
+                .filter(({ h }) => h.par > 0)
+                .map(({ h, idx }) => ({
+                    scorecard_id: scorecardId,
+                    hole_number:  idx + 1,
+                    par:          h.par,
+                    score:        getHoleGrossScore(h, entryMode),
+                    fairway_hit:  entryMode === "simple" ? (h.par === 3 ? null : (h.fairwayHit ?? true)) : null,
+                    gir_hit:      entryMode === "simple" ? (h.girHit ?? true) : null,
+                    putts:        entryMode === "simple" ? (h.putts ?? 2) : null,
                 }));
 
             // 5. 홀 데이터 저장 (수정 시 기존 데이터 삭제 후 재삽입)
@@ -1273,54 +1512,74 @@ function ScoreCreateContent() {
                 await supabase.from("scorecard_holes").delete().eq("scorecard_id", scorecardId);
             }
 
-            const { data: insertedHoles, error: holesErr } = await supabase
+            let { data: insertedHoles, error: holesErr } = await supabase
                 .from("scorecard_holes")
-                .insert(holesToInsert)
+                .insert(holesToInsertExtended)
                 .select("id, hole_number");
+            if (holesErr && isMissingColumnError(holesErr)) {
+                const retry = await supabase
+                    .from("scorecard_holes")
+                    .insert(holesToInsertBase)
+                    .select("id, hole_number");
+                insertedHoles = retry.data;
+                holesErr = retry.error;
+            }
             
             if (holesErr || !insertedHoles) throw new Error(`홀 정보 저장 실패: ${holesErr?.message}`);
 
-            // 6. 모든 샷 데이터를 배열로 준비 (Batch Insert용)
-            const holeIdMap = new Map(insertedHoles.map((h: any) => [h.hole_number, h.id]));
-            const isYard = distanceUnit.includes("야드");
-            
-            const shotsToInsert: any[] = [];
-            holes.forEach((h, hIdx) => {
-                const holeNumber = hIdx + 1;
-                const holeId = holeIdMap.get(holeNumber);
-                if (!holeId) return;
+            // 6. 모든 샷 데이터를 배열로 준비 (Batch Insert용 - 간편 모드 제외)
+            if (entryMode !== "simple") {
+                const holeIdMap = new Map(insertedHoles.map((h: any) => [h.hole_number, h.id]));
+                const isYard = distanceUnit.includes("야드");
+                
+                const shotsToInsertBase: any[] = [];
+                const shotsToInsertExtended: any[] = [];
+                holes.forEach((h, hIdx) => {
+                    const holeNumber = hIdx + 1;
+                    const holeId = holeIdMap.get(holeNumber);
+                    if (!holeId) return;
 
-                const validShots = h.shots.filter(s => s.location && s.location !== "");
-                validShots.forEach((shot, sIdx) => {
-                    // 야드 -> 미터 변환 로직
-                    let distRaw = parseInt(shot.distance, 10);
-                    let distMeter = distRaw;
-                    if (isYard && !isNaN(distRaw)) {
-                        distMeter = Math.round(distRaw * 0.9144); // 반올림하여 미터로 저장
-                    }
+                    const validShots = h.shots.filter(s => s.location && s.location !== "");
+                    validShots.forEach((shot, sIdx) => {
+                        // 야드 -> 미터 변환 로직
+                        let distRaw = parseInt(shot.distance, 10);
+                        let distMeter = distRaw;
+                        if (isYard && !isNaN(distRaw)) {
+                            distMeter = Math.round(distRaw * 0.9144); // 반올림하여 미터로 저장
+                        }
 
-                    const shotValue = encodeShotValue(shot.location, isNaN(distMeter) ? "" : distMeter.toString(), h.par, sIdx);
-                    const code = LOCATION_ABBR[shot.location] ?? shot.location.toUpperCase();
+                        const shotValue = encodeShotValue(shot.location, isNaN(distMeter) ? "" : distMeter.toString(), h.par, sIdx);
+                        const code = LOCATION_ABBR[shot.location] ?? shot.location.toUpperCase();
 
-                    shotsToInsert.push({
-                        hole_id:       holeId,
-                        scorecard_id:  scorecardId,
-                        hole_number:   holeNumber,
-                        shot_number:   sIdx + 1,
-                        shot_value:    shotValue,
-                        location_code: code,
-                        distance:      (!isNaN(distMeter) && distMeter > 0) ? distMeter : null,
-                        memo:          shot.memo || null,
+                        const baseRow = {
+                            hole_id:       holeId,
+                            scorecard_id:  scorecardId,
+                            hole_number:   holeNumber,
+                            shot_number:   sIdx + 1,
+                            shot_value:    shotValue,
+                            location_code: code,
+                            distance:      (!isNaN(distMeter) && distMeter > 0) ? distMeter : null,
+                            memo:          shot.memo || null,
+                        };
+                        shotsToInsertBase.push(baseRow);
+                        shotsToInsertExtended.push({
+                            ...baseRow,
+                            direction: entryMode === "advanced" ? (shot.direction || null) : null,
+                        });
                     });
                 });
-            });
 
-            // 7. 샷 데이터 일괄 저장
-            if (shotsToInsert.length > 0) {
-                const { error: shotsErr } = await supabase
-                    .from("scorecard_shots")
-                    .insert(shotsToInsert);
-                if (shotsErr) throw new Error(`샷 정보 저장 실패: ${shotsErr?.message}`);
+                // 7. 샷 데이터 일괄 저장
+                if (shotsToInsertExtended.length > 0) {
+                    let { error: shotsErr } = await supabase
+                        .from("scorecard_shots")
+                        .insert(shotsToInsertExtended);
+                    if (shotsErr && isMissingColumnError(shotsErr)) {
+                        const retry = await supabase.from("scorecard_shots").insert(shotsToInsertBase);
+                        shotsErr = retry.error;
+                    }
+                    if (shotsErr) throw new Error(`샷 정보 저장 실패: ${shotsErr?.message}`);
+                }
             }
 
             // 7.5 토너먼트인 경우: 마커 스코어 저장 및 리더보드 업데이트
@@ -1366,12 +1625,16 @@ function ScoreCreateContent() {
             // (사용자 요청으로 스코어 작성 시 측정/분석 자동 생성 기능 제거됨)
             const isInitialSave = !isOriginallyFinal.current;
 
-            // 8.1 제안 1번: 통계 미리 계산 및 저장 (scorecard_summary)
-            try {
-                const { generateAndSaveScorecardSummary } = await import("@/lib/score-calculations");
-                await generateAndSaveScorecardSummary(scorecardId as string);
-            } catch (err) {
-                console.error("통계 요약 저장 실패:", err);
+            // 8.1 제안 1번: 통계 미리 계산 및 저장 (scorecard_summary) - 간편 모드는 제외
+            if (entryMode !== "simple") {
+                try {
+                    const { generateAndSaveScorecardSummary } = await import("@/lib/score-calculations");
+                    await generateAndSaveScorecardSummary(scorecardId as string);
+                } catch (err) {
+                    console.error("통계 요약 저장 실패:", err);
+                }
+            } else {
+                await supabase.from("scorecard_summary").delete().eq("scorecard_id", scorecardId);
             }
 
 
@@ -1714,6 +1977,42 @@ function ScoreCreateContent() {
                                         />
                                     </div>
 
+                                    {/* 작성 버전 (간편 / 표준 / 심화) */}
+                                    <div className="space-y-2 md:col-span-2">
+                                        <div className="flex items-center justify-between">
+                                            <label className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300">
+                                                작성 버전
+                                            </label>
+                                            <span className="text-[11px] font-medium text-zinc-400">
+                                                {entryMode === "simple"
+                                                    ? "SG 점수 미적용 (간편 기록)"
+                                                    : entryMode === "advanced"
+                                                        ? "SG 점수 적용 + 샷 방향 기록"
+                                                        : "기본 SG 점수 적용"}
+                                            </span>
+                                        </div>
+                                        <div className="grid grid-cols-3 gap-2">
+                                            {ENTRY_MODE_OPTIONS.map((opt) => {
+                                                const isActive = entryMode === opt.key;
+                                                return (
+                                                    <button
+                                                        key={opt.key}
+                                                        type="button"
+                                                        onClick={() => handleEntryModeChange(opt.key)}
+                                                        className={cn(
+                                                            "py-2.5 rounded-xl text-sm font-bold border transition-all cursor-pointer",
+                                                            isActive
+                                                                ? "bg-brand-navy text-white border-brand-navy shadow-sm"
+                                                                : "bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:border-brand-navy/40"
+                                                        )}
+                                                    >
+                                                        {opt.label}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+
                                     {/* Player 선택 (토너먼트 모드일 때만 표시) */}
                                     {tournamentId && (
                                         <div className="space-y-2 md:col-span-2">
@@ -1821,14 +2120,161 @@ function ScoreCreateContent() {
                             </div>
                         </div>
 
-                        {/* Shots Table */}
-                        {holeData.par > 0 && (
+                        {/* Simple Mode Inputs OR Shots Table */}
+                        {holeData.par > 0 && entryMode === "simple" && (
+                            <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/30 p-4 space-y-4">
+                                {holeData.par !== 3 && (
+                                    <div className="grid grid-cols-[1fr_144px] items-center gap-3">
+                                        <div className="w-full h-10 flex items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm font-bold text-zinc-700 dark:text-zinc-200">
+                                            티샷 페어웨이
+                                        </div>
+                                        <div className="w-[144px] h-10 grid grid-cols-2 items-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 p-1 rounded-xl gap-1">
+                                            {[
+                                                { val: true, label: "O" },
+                                                { val: false, label: "X" },
+                                            ].map((opt) => {
+                                                const active = (holeData.fairwayHit ?? true) === opt.val;
+                                                return (
+                                                    <button
+                                                        key={opt.label}
+                                                        type="button"
+                                                        onClick={() => updateSimpleHoleField({ fairwayHit: opt.val })}
+                                                        className={cn(
+                                                            "w-full h-full rounded-lg text-sm font-extrabold transition-all cursor-pointer",
+                                                            active
+                                                                ? "bg-brand-navy text-white shadow-sm"
+                                                                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+                                                        )}
+                                                    >
+                                                        {opt.label}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="grid grid-cols-[1fr_144px] items-center gap-3">
+                                    <div className="w-full h-10 flex items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm font-bold text-zinc-700 dark:text-zinc-200">
+                                        온그린
+                                    </div>
+                                    <div className="w-[144px] h-10 grid grid-cols-2 items-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 p-1 rounded-xl gap-1">
+                                        {[
+                                            { val: true, label: "O" },
+                                            { val: false, label: "X" },
+                                        ].map((opt) => {
+                                            const active = (holeData.girHit ?? true) === opt.val;
+                                            return (
+                                                <button
+                                                    key={opt.label}
+                                                    type="button"
+                                                    onClick={() => updateSimpleHoleField({ girHit: opt.val })}
+                                                    className={cn(
+                                                        "w-full h-full rounded-lg text-sm font-extrabold transition-all cursor-pointer",
+                                                        active
+                                                            ? "bg-brand-navy text-white shadow-sm"
+                                                            : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
+                                                    )}
+                                                >
+                                                    {opt.label}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-[1fr_144px] items-center gap-3">
+                                    <div className="w-full h-10 flex items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm font-bold text-zinc-700 dark:text-zinc-200">
+                                        퍼팅수
+                                    </div>
+                                    <div className="w-[144px] h-10 flex items-center justify-between">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const cur = holeData.putts ?? 2;
+                                                if (cur > 0) updateSimpleHoleField({ putts: cur - 1 });
+                                            }}
+                                            className="w-9 h-10 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-95 transition-all"
+                                        >
+                                            <Minus size={15} />
+                                        </button>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            value={holeData.putts ?? 2}
+                                            onChange={(e) => {
+                                                const n = parseInt(e.target.value, 10);
+                                                updateSimpleHoleField({ putts: isNaN(n) ? 0 : Math.max(0, n) });
+                                            }}
+                                            className="w-14 h-10 text-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm font-extrabold text-zinc-900 dark:text-zinc-100 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const cur = holeData.putts ?? 2;
+                                                updateSimpleHoleField({ putts: cur + 1 });
+                                            }}
+                                            className="w-9 h-10 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-95 transition-all"
+                                        >
+                                            <Plus size={15} />
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-[1fr_144px] items-center gap-3">
+                                    <div className="w-full h-10 flex items-center justify-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm font-bold text-zinc-700 dark:text-zinc-200">
+                                        총 타수
+                                    </div>
+                                    <div className="w-[144px] h-10 flex items-center justify-between">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const cur = holeData.simpleScore ?? holeData.par;
+                                                if (cur > 1) updateSimpleHoleField({ simpleScore: cur - 1 });
+                                            }}
+                                            className="w-9 h-10 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-95 transition-all"
+                                        >
+                                            <Minus size={15} />
+                                        </button>
+                                        <input
+                                            type="number"
+                                            min={1}
+                                            value={holeData.simpleScore ?? holeData.par}
+                                            onChange={(e) => {
+                                                const n = parseInt(e.target.value, 10);
+                                                updateSimpleHoleField({ simpleScore: isNaN(n) ? 1 : Math.max(1, n) });
+                                            }}
+                                            className="w-14 h-10 text-center rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm font-extrabold text-zinc-900 dark:text-zinc-100 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const cur = holeData.simpleScore ?? holeData.par;
+                                                updateSimpleHoleField({ simpleScore: cur + 1 });
+                                            }}
+                                            className="w-9 h-10 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 active:scale-95 transition-all"
+                                        >
+                                            <Plus size={15} />
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Shots Table (Standard & Advanced) */}
+                        {holeData.par > 0 && entryMode !== "simple" && (
                             <div className="overflow-hidden rounded-xl border border-zinc-100 dark:border-zinc-800">
                             {/* Header */}
-                            <div className="grid grid-cols-[36px_minmax(0,1fr)_90px] gap-2 bg-zinc-50 dark:bg-zinc-800/50 border-b border-zinc-100 dark:border-zinc-800 px-2 py-2.5 text-xs font-semibold text-zinc-500 text-center items-center">
+                            <div className={cn(
+                                "grid bg-zinc-50 dark:bg-zinc-800/50 border-b border-zinc-100 dark:border-zinc-800 py-2.5 text-[11px] sm:text-xs font-semibold text-zinc-500 text-center items-center whitespace-nowrap",
+                                entryMode === "advanced"
+                                    ? "grid-cols-[24px_minmax(0,1fr)_88px_38px] sm:grid-cols-[32px_minmax(0,1fr)_96px_46px] gap-1.5 sm:gap-2 px-1.5 sm:px-2"
+                                    : "grid-cols-[36px_minmax(0,1fr)_90px] gap-2 px-2"
+                            )}>
                                 <div>샷</div>
                                 <div>볼 위치</div>
                                 <div>홀까지 남은거리</div>
+                                {entryMode === "advanced" && <div>방향</div>}
                             </div>
 
                             {/* Rows */}
@@ -1841,6 +2287,13 @@ function ScoreCreateContent() {
                                         shot.location === "오비" ||
                                         shot.location === "패널티구역" ||
                                         prevLoc === "오비";
+                                    const isDirectionDisabled =
+                                        shot.location === "홀인" ||
+                                        shot.location === "오비" ||
+                                        shot.location === "패널티구역" ||
+                                        shot.location === "벌타" ||
+                                        shot.location === "-" ||
+                                        shot.location === "";
                                     
                                     // Find if this is the very first empty required field
                                     const isCurrentTarget = holeData.shots.findIndex((s, i) => {
@@ -1854,16 +2307,22 @@ function ScoreCreateContent() {
 
                                     return (
                                         <div key={idx} className={cn(
-                                            "flex flex-col px-2 py-2 gap-2 border-b border-zinc-50 dark:border-zinc-800/60 last:border-0 transition-colors",
+                                            "flex flex-col py-2 gap-2 border-b border-zinc-50 dark:border-zinc-800/60 last:border-0 transition-colors",
+                                            entryMode === "advanced" ? "px-1.5 sm:px-2" : "px-2",
                                             shouldHighlight ? "bg-red-50 dark:bg-red-900/20" : ""
                                         )}>
-                                            <div className="grid grid-cols-[36px_minmax(0,1fr)_90px] items-center gap-2">
+                                            <div className={cn(
+                                                "grid items-center",
+                                                entryMode === "advanced"
+                                                    ? "grid-cols-[24px_minmax(0,1fr)_88px_38px] sm:grid-cols-[32px_minmax(0,1fr)_96px_46px] gap-1.5 sm:gap-2"
+                                                    : "grid-cols-[36px_minmax(0,1fr)_90px] gap-2"
+                                            )}>
                                                 {/* Shot index */}
                                                 <div className="flex items-center justify-center text-sm font-semibold text-zinc-400">{idx}</div>
 
                                                 {/* Ball location */}
                                                 {idx === 0 ? (
-                                                    <div className="px-3 py-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-sm font-medium text-zinc-500 text-center border border-zinc-200 dark:border-zinc-700">
+                                                    <div className="px-2 sm:px-3 py-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-xs sm:text-sm font-medium text-zinc-500 text-center border border-zinc-200 dark:border-zinc-700 whitespace-nowrap truncate">
                                                         티박스
                                                     </div>
                                                 ) : (() => {
@@ -1872,7 +2331,7 @@ function ScoreCreateContent() {
                                                     if (isLocLocked) {
                                                         // 회색 고정 셀 (수정 불가)
                                                         return (
-                                                            <div className="px-3 py-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-sm font-medium text-zinc-400 text-center border border-zinc-100 dark:border-zinc-800">
+                                                            <div className="px-2 sm:px-3 py-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-xs sm:text-sm font-medium text-zinc-400 text-center border border-zinc-100 dark:border-zinc-800 whitespace-nowrap truncate">
                                                                 {shot.location || "-"}
                                                             </div>
                                                         );
@@ -1903,7 +2362,7 @@ function ScoreCreateContent() {
                                                                 type="button"
                                                                 onClick={() => setOpenPickerShotIndex(idx)}
                                                                 className={cn(
-                                                                    "md:hidden w-full flex items-center justify-between pl-3 pr-2 py-2 rounded-lg border text-sm font-medium transition-colors",
+                                                                    "md:hidden w-full flex items-center justify-between pl-2 pr-1.5 py-2 rounded-lg border text-xs sm:text-sm font-medium transition-colors whitespace-nowrap",
                                                                     shouldHighlight ? "bg-white dark:bg-zinc-800 border-red-200 dark:border-red-900/50 text-zinc-900 dark:text-zinc-100" : "bg-transparent dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 hover:border-brand-navy/40"
                                                                 )}
                                                             >
@@ -1950,6 +2409,34 @@ function ScoreCreateContent() {
                                                 })()}
                                                 <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-medium text-zinc-400">{unitSymbol}</span>
                                             </div>
+
+                                            {/* Direction Button (Advanced Mode Only) */}
+                                            {entryMode === "advanced" && (() => {
+                                                const matchedCell = DIRECTION_CELLS.find(c => c.dir === shot.direction);
+                                                const DirIcon = matchedCell?.icon;
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        disabled={isDirectionDisabled}
+                                                        onClick={() => setDirectionPickerShotIdx(idx)}
+                                                        className={cn(
+                                                            "h-[38px] rounded-lg border text-xs font-bold flex items-center justify-center gap-0.5 transition-all",
+                                                            isDirectionDisabled
+                                                                ? "bg-zinc-50 dark:bg-zinc-900 border-zinc-100 dark:border-zinc-800 text-zinc-300 cursor-not-allowed"
+                                                                : shot.direction
+                                                                    ? "bg-brand-navy/10 border-brand-navy text-brand-navy dark:bg-brand-navy-light/20 dark:text-brand-navy-light"
+                                                                    : "bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-500 hover:border-brand-navy/50"
+                                                        )}
+                                                        title="방향 선택"
+                                                    >
+                                                        {DirIcon ? (
+                                                            <DirIcon size={16} strokeWidth={2.5} />
+                                                        ) : (
+                                                            <span className="text-base leading-none">☉</span>
+                                                        )}
+                                                    </button>
+                                                );
+                                            })()}
                                         </div>
                                     </div>
                                 );
@@ -2021,14 +2508,16 @@ function ScoreCreateContent() {
                         {/* Strokes Gained Table (Dynamic Display) will be moved below */}
                         {/* 샷별 점수 확인 & 다음홀 버튼 */}
                         <div className="flex justify-end gap-3 pt-1">
-                            <button
-                                type="button"
-                                onClick={() => saveCurrentAndNext(true, false)}
-                                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold border border-brand-navy text-brand-navy dark:border-brand-navy-light dark:text-brand-navy-light hover:bg-brand-navy/5 dark:hover:bg-brand-navy-light/10 transition-colors shadow-sm"
-                            >
-                                샷별 점수 확인
-                            </button>
-                            {currentHole !== 1 && (
+                            {entryMode !== "simple" && (
+                                <button
+                                    type="button"
+                                    onClick={() => saveCurrentAndNext(true, false)}
+                                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold border border-brand-navy text-brand-navy dark:border-brand-navy-light dark:text-brand-navy-light hover:bg-brand-navy/5 dark:hover:bg-brand-navy-light/10 transition-colors shadow-sm"
+                                >
+                                    샷별 점수 확인
+                                </button>
+                            )}
+                            {(currentHole !== 1 || entryMode === "simple") && (
                                 <button
                                     type="button"
                                     onClick={() => saveCurrentAndNext(true, true)}
@@ -2135,13 +2624,15 @@ function ScoreCreateContent() {
                             9홀 스코어만 등록
                         </button>
 
-                        <button
-                            type="button"
-                            onClick={handleOpenIntermediate}
-                            className="px-3 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm whitespace-nowrap font-semibold border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0 shadow-sm"
-                        >
-                            중간 점수 확인
-                        </button>
+                        {entryMode !== "simple" && (
+                            <button
+                                type="button"
+                                onClick={handleOpenIntermediate}
+                                className="px-3 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm whitespace-nowrap font-semibold border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0 shadow-sm"
+                            >
+                                중간 점수 확인
+                            </button>
+                        )}
                         <button
                             type="submit"
                             disabled={!isAllHolesCompleted || isSaving}
@@ -2155,6 +2646,75 @@ function ScoreCreateContent() {
 
                 </form>
             </div>
+
+            {/* ── 8-Direction Picker Modal (Advanced Mode) ── */}
+            {directionPickerShotIdx !== null && (
+                <div
+                    className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in"
+                    onClick={() => setDirectionPickerShotIdx(null)}
+                >
+                    <div
+                        className="w-full max-w-[280px] bg-white dark:bg-zinc-900 rounded-3xl shadow-xl border border-zinc-100 dark:border-zinc-800 p-5 space-y-4 animate-in zoom-in-95"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
+                                {directionPickerShotIdx}번 샷 방향 선택
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setDirectionPickerShotIdx(null)}
+                                className="p-1 rounded-full text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2.5">
+                            {DIRECTION_CELLS.map((cell, cIdx) => {
+                                const IconComp = cell.icon;
+                                const currentDir = holeData.shots[directionPickerShotIdx]?.direction || "";
+                                const isSelected = cell.dir !== null && currentDir === cell.dir;
+
+                                if (cell.dir === null) {
+                                    return (
+                                        <button
+                                            key={cIdx}
+                                            type="button"
+                                            onClick={() => {
+                                                updateShotDirection(directionPickerShotIdx, "");
+                                                setDirectionPickerShotIdx(null);
+                                            }}
+                                            className="aspect-square rounded-2xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-[11px] font-bold text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center justify-center transition-colors"
+                                        >
+                                            선택해제
+                                        </button>
+                                    );
+                                }
+
+                                return (
+                                    <button
+                                        key={cIdx}
+                                        type="button"
+                                        onClick={() => {
+                                            updateShotDirection(directionPickerShotIdx, cell.dir!);
+                                            setDirectionPickerShotIdx(null);
+                                        }}
+                                        className={cn(
+                                            "aspect-square rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer active:scale-95",
+                                            isSelected
+                                                ? "bg-brand-navy border-brand-navy text-white shadow-md"
+                                                : "bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:border-brand-navy/50 hover:bg-zinc-50"
+                                        )}
+                                    >
+                                        {IconComp && <IconComp size={26} strokeWidth={2.5} />}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* ── Intermediate Modal ── */}
             {showIntermediateModal && (

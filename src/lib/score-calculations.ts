@@ -13,6 +13,7 @@ export interface ShotResult {
     landingLabel: string; // 샷 안착 지점 (예: FW, GR, OB 등)
     shotNumber: number; // 실제 타수 (DB의 shot_number)
     memo?: string; // 샷 노트 (선택)
+    direction?: string; // 심화 모드 샷 방향 (선택)
 }
 
 export interface HoleAnalysis {
@@ -80,9 +81,9 @@ export async function calculateScorecardAnalysis(scorecardId: string): Promise<H
     let { data: scorecard, error } = await supabase
         .from('scorecards')
         .select(`
-            id,
+            id, entry_mode,
             holes:scorecard_holes(
-                id, hole_number, par, score,
+                id, hole_number, par, score, fairway_hit, gir_hit, putts,
                 shots:scorecard_shots(*)
             )
         `)
@@ -600,7 +601,8 @@ export async function calculateAnalysisFromHoles(sortedHoles: any[]): Promise<Ho
                 shotIndex: shotIndex, attemptDistance: strokeStartD,
                 remainingDistance: strokeLandingLabel === 'HI' ? 0 : strokeLandingD,
                 landingLabel: strokeLandingF, shotNumber: startShot.shot_number,
-                memo: startShot.memo
+                memo: startShot.memo,
+                direction: startShot.direction || undefined
             });
             if (v_d101_f === 'HI') {
                 break;
@@ -629,26 +631,37 @@ export async function calculateAnalysisFromHoles(sortedHoles: any[]): Promise<Ho
         const totalSG = results.reduce((acc, r) => acc + r.shotSG, 0);
 
         // Final summary for the hole
-        const score = results.length;
-        const scoreConversion = score - hole.par;
+        const isSimpleNoShots = sortedShots.length === 0;
+        const score = isSimpleNoShots ? (hole.score > 0 ? hole.score : 0) : results.length;
+        const scoreConversion = score > 0 ? score - hole.par : 0;
         const obCount = sortedShots.filter(s => s.shot_value.includes('OB')).length;
         const paCount = sortedShots.filter(s => s.shot_value.includes('PA')).length;
-        const putts = sortedShots.filter(s => s.shot_value.startsWith('GR')).length;
+        const putts = isSimpleNoShots
+            ? (typeof hole.putts === 'number' ? hole.putts : 0)
+            : sortedShots.filter(s => s.shot_value.startsWith('GR')).length;
         
         // Fairway (Shot 1 landing)
         let fairwayHit: 'O' | 'X' | '-' = '-';
         if (hole.par >= 4) {
-            const shot2Start = sortedShots[1]?.shot_value.split('/')[0].trim() || '';
-            fairwayHit = shot2Start === 'FW' ? 'O' : 'X';
+            if (isSimpleNoShots) {
+                fairwayHit = hole.fairway_hit === true ? 'O' : hole.fairway_hit === false ? 'X' : '-';
+            } else {
+                const shot2Start = sortedShots[1]?.shot_value.split('/')[0].trim() || '';
+                fairwayHit = shot2Start === 'FW' ? 'O' : 'X';
+            }
         }
 
         // GIR
         const girThreshold = hole.par - 2;
         let gir: 'O' | 'X' = 'X';
-        const firstGreenIdx = sortedShots.findIndex(s => s.shot_value.startsWith('GR'));
-        if (firstGreenIdx !== -1 && firstGreenIdx <= girThreshold) gir = 'O';
-        const hiIdx = sortedShots.findIndex(s => s.shot_value.includes('HI'));
-        if (hiIdx !== -1 && hiIdx <= girThreshold) gir = 'O';
+        if (isSimpleNoShots) {
+            gir = hole.gir_hit === true ? 'O' : 'X';
+        } else {
+            const firstGreenIdx = sortedShots.findIndex(s => s.shot_value.startsWith('GR'));
+            if (firstGreenIdx !== -1 && firstGreenIdx <= girThreshold) gir = 'O';
+            const hiIdx = sortedShots.findIndex(s => s.shot_value.includes('HI'));
+            if (hiIdx !== -1 && hiIdx <= girThreshold) gir = 'O';
+        }
 
         // OnGreen Dist: Par 3 = Shot 1. Others = Last shot with slash before reaching GR/GB/GA/HI.
         let onGreenAttemptDist = "";
@@ -1016,15 +1029,37 @@ export async function generateAndSaveScorecardSummary(scorecardId: string): Prom
     const supabase = createClient();
     
     // 1. Fetch scorecard base info
-    const { data: scorecard, error } = await supabase
-        .from('scorecards')
-        .select('id, athlete_id, total_score, hole_count, round_date')
-        .eq('id', scorecardId)
-        .single();
-        
+    let scorecard: any = null;
+    let error: any = null;
+    {
+        const res = await supabase
+            .from('scorecards')
+            .select('id, athlete_id, total_score, hole_count, round_date, entry_mode')
+            .eq('id', scorecardId)
+            .single();
+        scorecard = res.data;
+        error = res.error;
+    }
+
+    if (error && (error.code === '42703' || error.message?.includes('entry_mode'))) {
+        const fallback = await supabase
+            .from('scorecards')
+            .select('id, athlete_id, total_score, hole_count, round_date')
+            .eq('id', scorecardId)
+            .single();
+        scorecard = fallback.data;
+        error = fallback.error;
+    }
+
     if (error || !scorecard) {
         console.error("Failed to fetch scorecard for summary", error);
         return false;
+    }
+
+    // Simple entry mode has no shot-by-shot SG data; exclude from scorecard_summary
+    if (scorecard.entry_mode === 'simple') {
+        await supabase.from('scorecard_summary').delete().eq('scorecard_id', scorecardId);
+        return true;
     }
 
     // 2. Calculate hole-by-hole stats

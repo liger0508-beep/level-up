@@ -21,11 +21,11 @@ export async function GET(
         const { data: scorecard, error } = await adminSupabase
             .from('scorecards')
             .select(`
-                id, round_date, course_name, total_score, distance_unit, athlete_id, coach_id, tournament_id,
+                id, round_date, course_name, total_score, distance_unit, athlete_id, coach_id, tournament_id, entry_mode,
                 athlete:users!scorecards_athlete_id_fkey(name),
                 coach:users!scorecards_coach_id_fkey(name),
                 holes:scorecard_holes(
-                    id, hole_number, par, score,
+                    id, hole_number, par, score, fairway_hit, gir_hit, putts,
                     shots:scorecard_shots(*)
                 )
             `)
