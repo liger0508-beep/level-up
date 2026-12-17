@@ -909,7 +909,10 @@ export default function ScoreDetailPage() {
                                     <button
                                         type="button"
                                         disabled={!hasDirectionFeature}
-                                        onClick={() => hasDirectionFeature && setSelectedDirectionCategory(sc.type)}
+                                        onClick={() => {
+                                            if (!hasDirectionFeature) return;
+                                            setSelectedDirectionCategory(sc.type);
+                                        }}
                                         className={cn(
                                             "flex flex-col w-full text-left transition-colors",
                                             hasDirectionFeature && "cursor-pointer hover:opacity-80 rounded-xl"
@@ -933,7 +936,10 @@ export default function ScoreDetailPage() {
                                                     key={iIdx}
                                                     type="button"
                                                     disabled={!hasDirectionFeature}
-                                                    onClick={() => hasDirectionFeature && setSelectedDirectionCategory(item.name)}
+                                                    onClick={() => {
+                                                        if (!hasDirectionFeature) return;
+                                                        setSelectedDirectionCategory(item.name);
+                                                    }}
                                                     className={cn(
                                                         "w-full flex justify-between items-center text-[clamp(10px,3.5vw,13px)] font-medium whitespace-nowrap gap-0.5 transition-all text-left",
                                                         hasDirectionFeature && "cursor-pointer hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 rounded-lg px-1.5 py-0.5 -mx-1.5",
@@ -969,52 +975,53 @@ export default function ScoreDetailPage() {
                             "퍼팅": ["9M이상", "4-8M", "2-3M", "1M"],
                         };
                         const targetSubCats = SECTOR_SUBCATEGORIES[activeCat] || [activeCat];
-                        const catShots = analysis.flatMap((h) => {
-                            const seen = new Set<number>();
-                            const merged: typeof h.shots = [];
-                            for (const subCat of targetSubCats) {
-                                for (const s of getRelevantShots(h.holeNumber, subCat)) {
-                                    if (!seen.has(s.shotNumber)) {
-                                        seen.add(s.shotNumber);
-                                        merged.push(s);
+                        const renderDirectionCard = (catName: string) => {
+                            const targetSubCats = SECTOR_SUBCATEGORIES[catName] || [catName];
+                            const catShots = analysis.flatMap((h) => {
+                                const seen = new Set<number>();
+                                const merged: typeof h.shots = [];
+                                for (const subCat of targetSubCats) {
+                                    for (const s of getRelevantShots(h.holeNumber, subCat)) {
+                                        if (!seen.has(s.shotNumber)) {
+                                            seen.add(s.shotNumber);
+                                            merged.push(s);
+                                        }
                                     }
                                 }
-                            }
-                            return merged;
-                        });
-                        const dirShots = catShots.filter((s) => Boolean(s.direction));
+                                return merged;
+                            });
+                            const dirShots = catShots.filter((s) => Boolean(s.direction));
 
-                        const counts: Record<string, number> = {};
-                        dirShots.forEach((s) => {
-                            if (s.direction) counts[s.direction] = (counts[s.direction] || 0) + 1;
-                        });
-                        const maxCount = Math.max(0, ...Object.values(counts));
-                        const topDirs = maxCount > 0
-                            ? Object.keys(counts).filter((d) => counts[d] === maxCount)
-                            : [];
+                            const counts: Record<string, number> = {};
+                            dirShots.forEach((s) => {
+                                if (s.direction) counts[s.direction] = (counts[s.direction] || 0) + 1;
+                            });
+                            const maxCount = Math.max(0, ...Object.values(counts));
+                            const topDirs = maxCount > 0
+                                ? Object.keys(counts).filter((d) => counts[d] === maxCount)
+                                : [];
 
-                        const leftCount = (counts["좌상"] || 0) + (counts["좌"] || 0) + (counts["좌하"] || 0);
-                        const rightCount = (counts["우상"] || 0) + (counts["우"] || 0) + (counts["우하"] || 0);
-                        const longCount = (counts["좌상"] || 0) + (counts["상"] || 0) + (counts["우상"] || 0);
-                        const shortCount = (counts["좌하"] || 0) + (counts["하"] || 0) + (counts["우하"] || 0);
+                            const leftCount = (counts["좌상"] || 0) + (counts["좌"] || 0) + (counts["좌하"] || 0);
+                            const rightCount = (counts["우상"] || 0) + (counts["우"] || 0) + (counts["우하"] || 0);
+                            const longCount = (counts["좌상"] || 0) + (counts["상"] || 0) + (counts["우상"] || 0);
+                            const shortCount = (counts["좌하"] || 0) + (counts["하"] || 0) + (counts["우하"] || 0);
 
-                        const lrBias =
-                            leftCount > rightCount
-                                ? `좌측 경향 ${Math.round((leftCount / dirShots.length) * 100)}%`
-                                : rightCount > leftCount
-                                    ? `우측 경향 ${Math.round((rightCount / dirShots.length) * 100)}%`
-                                    : null;
-                        const distBias =
-                            longCount > shortCount
-                                ? `길게 친 비율 ${Math.round((longCount / dirShots.length) * 100)}%`
-                                : shortCount > longCount
-                                    ? `짧게 친 비율 ${Math.round((shortCount / dirShots.length) * 100)}%`
-                                    : null;
+                            const lrBias =
+                                leftCount > rightCount
+                                    ? `좌측 경향 ${Math.round((leftCount / dirShots.length) * 100)}%`
+                                    : rightCount > leftCount
+                                        ? `우측 경향 ${Math.round((rightCount / dirShots.length) * 100)}%`
+                                        : null;
+                            const distBias =
+                                longCount > shortCount
+                                    ? `길게 친 비율 ${Math.round((longCount / dirShots.length) * 100)}%`
+                                    : shortCount > longCount
+                                        ? `짧게 친 비율 ${Math.round((shortCount / dirShots.length) * 100)}%`
+                                        : null;
 
-                        return (
-                            <div className="mt-5 pt-5 border-t border-zinc-100 dark:border-zinc-800">
+                            return (
                                 <div className="flex flex-row-reverse items-stretch justify-center gap-4 sm:gap-7 p-3 sm:p-4 rounded-2xl bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-700/60">
-                                    {/* 3x3 방향 분포 히트맵 (좌측 고정) */}
+                                    {/* 3x3 방향 분포 히트맵 (우측) */}
                                     <div className="grid grid-cols-3 gap-1 sm:gap-1.5 p-1.5 sm:p-2 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-700/80 shrink-0">
                                         {DIRECTION_MINI_CELLS.map((cell, cIdx) => {
                                             if (!cell.dir) {
@@ -1051,14 +1058,11 @@ export default function ScoreDetailPage() {
                                         })}
                                     </div>
 
-                                    {/* 간단 요약 (좌측) */}
-                                    <div className="flex flex-col justify-between text-center min-w-0 py-0.5">
-                                        <div className="flex items-center justify-center gap-3 whitespace-nowrap">
+                                    {/* 간단 요약 (좌측 - 5줄 구성) */}
+                                    <div className="flex flex-col justify-between text-center min-w-0 py-0.5 gap-1">
+                                        <div className="flex items-center justify-center">
                                             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[13px] font-extrabold bg-brand-navy text-white shrink-0">
-                                                {activeCat}
-                                            </span>
-                                            <span className="text-[13px] font-semibold text-zinc-500 dark:text-zinc-400 truncate">
-                                                방향 기록 {dirShots.length}샷
+                                                {catName}
                                             </span>
                                         </div>
 
@@ -1068,33 +1072,29 @@ export default function ScoreDetailPage() {
                                             </p>
                                         ) : (
                                             <>
-                                                <p className="text-[13px] sm:text-sm font-black text-zinc-900 dark:text-zinc-50 whitespace-nowrap truncate">
-                                                    주로{" "}
-                                                    <span className="text-brand-navy dark:text-blue-400">
-                                                        {topDirs.map((d) => DIRECTION_SUMMARY_PHRASES[d] || d).join(", ")}
-                                                    </span>
-                                                    <span className="ml-1 text-xs font-bold text-zinc-500 dark:text-zinc-400">
-                                                        ({maxCount}회·{Math.round((maxCount / dirShots.length) * 100)}%)
-                                                    </span>
+                                                <p className="text-[13px] sm:text-sm font-black text-brand-navy dark:text-blue-400 whitespace-nowrap">
+                                                    {topDirs.map((d) => DIRECTION_SUMMARY_PHRASES[d] || d).join(", ")}
                                                 </p>
-                                                {(lrBias || distBias) && (
-                                                    <div className="flex items-center justify-center gap-1.5 whitespace-nowrap overflow-x-auto scrollbar-hide">
-                                                        {lrBias && (
-                                                            <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[12px] sm:text-[13px] font-bold text-zinc-700 dark:text-zinc-300 shrink-0">
-                                                                {lrBias}
-                                                            </span>
-                                                        )}
-                                                        {distBias && (
-                                                            <span className="px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[12px] sm:text-[13px] font-bold text-zinc-700 dark:text-zinc-300 shrink-0">
-                                                                {distBias}
-                                                            </span>
-                                                        )}
-                                                    </div>
+                                                {lrBias && (
+                                                    <span className="w-full px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[12px] sm:text-[13px] font-bold text-zinc-700 dark:text-zinc-300 whitespace-nowrap text-center">
+                                                        {lrBias}
+                                                    </span>
+                                                )}
+                                                {distBias && (
+                                                    <span className="w-full px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[12px] sm:text-[13px] font-bold text-zinc-700 dark:text-zinc-300 whitespace-nowrap text-center">
+                                                        {distBias}
+                                                    </span>
                                                 )}
                                             </>
                                         )}
                                     </div>
                                 </div>
+                            );
+                        };
+
+                        return (
+                            <div className="mt-5 pt-5 border-t border-zinc-100 dark:border-zinc-800 animate-in fade-in duration-200">
+                                {renderDirectionCard(activeCat)}
                             </div>
                         );
                     })()}
