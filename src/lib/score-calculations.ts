@@ -602,7 +602,7 @@ export async function calculateAnalysisFromHoles(sortedHoles: any[]): Promise<Ho
                 remainingDistance: strokeLandingLabel === 'HI' ? 0 : strokeLandingD,
                 landingLabel: strokeLandingF, shotNumber: startShot.shot_number,
                 memo: startShot.memo,
-                direction: landingShot?.direction || undefined
+                direction: endShot?.direction || undefined
             });
             if (v_d101_f === 'HI') {
                 break;
