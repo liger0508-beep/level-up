@@ -200,6 +200,7 @@ export default function ScoreDetailPage() {
     const [userRole, setUserRole] = useState<string | null>(null);
     const [userName, setUserName] = useState<string | null>(null);
     const [selectedDirectionCategory, setSelectedDirectionCategory] = useState<string>("");
+    const [directionViewMode, setDirectionViewMode] = useState<"grid" | "dispersion">("dispersion");
     const [selectedPlanLabel, setSelectedPlanLabel] = useState<string | null>(null);
     const [selectedHoleDetails, setSelectedHoleDetails] = useState<{ holeNumber: number, label: string } | null>(null);
 
@@ -941,8 +942,10 @@ export default function ScoreDetailPage() {
                                                         setSelectedDirectionCategory(item.name);
                                                     }}
                                                     className={cn(
-                                                        "w-full flex justify-between items-center text-[clamp(10px,3.5vw,13px)] font-medium whitespace-nowrap gap-0.5 transition-all text-left",
-                                                        hasDirectionFeature && "cursor-pointer hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 rounded-lg px-1.5 py-0.5 -mx-1.5",
+                                                        "flex justify-between items-center text-[clamp(10px,3.5vw,13px)] font-medium whitespace-nowrap gap-0.5 transition-all text-left",
+                                                        hasDirectionFeature
+                                                            ? "w-[calc(100%+0.75rem)] cursor-pointer hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 rounded-lg px-1.5 py-0.5 -mx-1.5"
+                                                            : "w-full",
                                                         isSelectedCat && "bg-brand-navy/10 dark:bg-brand-navy-light/15 ring-1 ring-brand-navy/40 font-bold"
                                                     )}
                                                 >
@@ -1026,89 +1029,222 @@ export default function ScoreDetailPage() {
                                             : "거리 편향 없음";
                             const distHasBias = longCount !== shortCount;
 
-                            return (
-                                <div className="grid grid-cols-2 gap-3 items-stretch">
-                                    {/* 간단 요약 (좌측 카드 - 부문별 카드와 동일한 폭/라운딩) */}
-                                    <div className="p-3 sm:p-5 rounded-[1.5rem] sm:rounded-[2rem] bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-700/60 flex flex-col items-center justify-center text-center min-w-0 gap-2">
-                                        <div className="flex items-center justify-center">
-                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] sm:text-[13px] font-extrabold bg-brand-navy text-white shrink-0">
-                                                {catName}
-                                            </span>
-                                        </div>
+                            const RING_STEP_MAP: Record<string, number> = {
+                                "티샷": 30, "티샷 비거리": 30, "티샷 정확도": 30,
+                                "세컨샷": 20, "180M이상": 20,
+                                "150-179M": 10,
+                                "120-149M": 5,
+                                "90-119M": 3,
+                                "숏게임": 2, "피치샷": 2, "벙커": 2, "어프로치": 2,
+                                "퍼팅": 1, "9M이상": 1, "4-8M": 1, "2-3M": 1, "1M": 1,
+                            };
+                            const ringStepMeters = RING_STEP_MAP[catName] ?? 10;
 
-                                        {dirShots.length === 0 ? (
-                                            <p className="text-[12px] sm:text-[13px] font-medium text-zinc-500 dark:text-zinc-400">
-                                                기록된 방향 데이터가 없습니다.
-                                            </p>
-                                        ) : (
-                                            <>
-                                                <p className={cn(
-                                                    "text-[13px] sm:text-sm font-black whitespace-nowrap",
-                                                    topDirs.length === 1
-                                                        ? "text-brand-navy dark:text-blue-400"
-                                                        : "text-zinc-400 dark:text-zinc-500"
-                                                )}>
-                                                    {topDirs.length === 1
-                                                        ? (DIRECTION_SUMMARY_PHRASES[topDirs[0]] || topDirs[0])
-                                                        : "방향 편향 없음"}
+                            return (
+                                <div className="space-y-2">
+                                    {/* 상단 박스 밖 헤더: 좌측 카테고리 배지 / 우측 과녁·탄착군 토글 */}
+                                    <div className="grid grid-cols-2 gap-3 items-center px-1">
+                                        <div className="flex items-center justify-start">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const allSubCats: string[] = (data.sectorChanges || []).flatMap((sc: any) =>
+                                                        (sc.items || []).map((it: any) => it.name)
+                                                    );
+                                                    if (allSubCats.length === 0) return;
+                                                    const curIdx = allSubCats.indexOf(catName);
+                                                    if (curIdx >= 0) {
+                                                        setSelectedDirectionCategory(allSubCats[(curIdx + 1) % allSubCats.length]);
+                                                    } else {
+                                                        const sectorFirst = SECTOR_SUBCATEGORIES[catName]?.[0];
+                                                        const sIdx = sectorFirst ? allSubCats.indexOf(sectorFirst) : -1;
+                                                        setSelectedDirectionCategory(allSubCats[sIdx >= 0 ? sIdx : 0]);
+                                                    }
+                                                }}
+                                                title="클릭하여 다음 카테고리로 이동"
+                                                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[12px] sm:text-[13px] font-extrabold bg-brand-navy text-white shrink-0 cursor-pointer hover:opacity-90 active:scale-95 transition-all"
+                                            >
+                                                <span>{catName}</span>
+                                                <ChevronDown size={13} strokeWidth={2.5} className="opacity-80" />
+                                            </button>
+                                        </div>
+                                        <div className="flex items-center justify-start">
+                                            <div className="inline-flex items-center p-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDirectionViewMode("grid")}
+                                                    className={cn(
+                                                        "px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors",
+                                                        directionViewMode === "grid"
+                                                            ? "bg-brand-navy text-white shadow-2xs"
+                                                            : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700"
+                                                    )}
+                                                >
+                                                    과녁
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDirectionViewMode("dispersion")}
+                                                    className={cn(
+                                                        "px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors",
+                                                        directionViewMode === "dispersion"
+                                                            ? "bg-brand-navy text-white shadow-2xs"
+                                                            : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-700"
+                                                    )}
+                                                >
+                                                    탄착군
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3 items-stretch">
+                                        {/* 간단 요약 (좌측 카드 - 부문별 카드와 동일한 폭/라운딩) */}
+                                        <div className="p-3 sm:p-4 rounded-[1.5rem] sm:rounded-[2rem] bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-700/60 flex flex-col items-center justify-center text-center min-w-0 gap-2 h-[156px] sm:h-[180px]">
+                                            {dirShots.length === 0 ? (
+                                                <p className="text-[12px] sm:text-[13px] font-medium text-zinc-500 dark:text-zinc-400">
+                                                    기록된 방향 데이터가 없습니다.
                                                 </p>
-                                                <div className="flex flex-col gap-1.5 w-full">
-                                                    <span className={cn(
-                                                        "w-full px-2 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] sm:text-[13px] font-bold whitespace-nowrap text-center",
+                                            ) : (
+                                                <div className="grid grid-rows-3 gap-1.5 sm:gap-2 w-full h-[108px] sm:h-[136px]">
+                                                    <div className={cn(
+                                                        "w-full h-8 sm:h-10 px-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-[12px] sm:text-sm font-black whitespace-nowrap",
+                                                        topDirs.length === 1
+                                                            ? "text-brand-navy dark:text-blue-400"
+                                                            : "text-zinc-400 dark:text-zinc-500"
+                                                    )}>
+                                                        {topDirs.length === 1
+                                                            ? (DIRECTION_SUMMARY_PHRASES[topDirs[0]] || topDirs[0])
+                                                            : "방향 편향 없음"}
+                                                    </div>
+                                                    <div className={cn(
+                                                        "w-full h-8 sm:h-10 px-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-[11px] sm:text-[13px] font-bold whitespace-nowrap",
                                                         lrHasBias ? "text-zinc-700 dark:text-zinc-300" : "text-zinc-400 dark:text-zinc-500"
                                                     )}>
                                                         {lrBiasText}
-                                                    </span>
-                                                    <span className={cn(
-                                                        "w-full px-2 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px] sm:text-[13px] font-bold whitespace-nowrap text-center",
+                                                    </div>
+                                                    <div className={cn(
+                                                        "w-full h-8 sm:h-10 px-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-[11px] sm:text-[13px] font-bold whitespace-nowrap",
                                                         distHasBias ? "text-zinc-700 dark:text-zinc-300" : "text-zinc-400 dark:text-zinc-500"
                                                     )}>
                                                         {distBiasText}
-                                                    </span>
-                                                </div>
-                                            </>
-                                        )}
-                                    </div>
-
-                                    {/* 3x3 방향 분포 히트맵 (우측 카드 - 부문별 카드와 동일한 폭/라운딩) */}
-                                    <div className="p-3 sm:p-5 rounded-[1.5rem] sm:rounded-[2rem] bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-700/60 flex items-center justify-center">
-                                        <div className="grid grid-cols-3 gap-1.5 sm:gap-2 shrink-0">
-                                            {DIRECTION_MINI_CELLS.map((cell, cIdx) => {
-                                                if (!cell.dir) {
-                                                    return (
-                                                        <div key={cIdx} className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center text-xs font-bold text-zinc-300 dark:text-zinc-600 bg-white/60 dark:bg-zinc-900/40 border border-zinc-100 dark:border-zinc-800">
-                                                            ☉
-                                                        </div>
-                                                    );
-                                                }
-                                                const IconComp = cell.icon;
-                                                const cnt = counts[cell.dir] || 0;
-                                                const isTop = maxCount > 0 && cnt === maxCount;
-                                                const ratio = maxCount > 0 ? cnt / maxCount : 0;
-                                                return (
-                                                    <div
-                                                        key={cIdx}
-                                                        className={cn(
-                                                            "relative w-9 h-9 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center transition-colors overflow-hidden",
-                                                            isTop
-                                                                ? "bg-brand-navy border-brand-navy text-white shadow-sm"
-                                                                : ratio >= 0.5
-                                                                    ? "bg-brand-navy/20 border-brand-navy/40 text-brand-navy dark:text-blue-200"
-                                                                    : cnt > 0
-                                                                        ? "bg-brand-navy/10 border-brand-navy/20 text-brand-navy/85 dark:text-blue-300"
-                                                                        : "bg-white/80 dark:bg-zinc-900/60 border-zinc-200/60 dark:border-zinc-700/50 text-zinc-300 dark:text-zinc-600"
-                                                        )}
-                                                    >
-                                                        {cnt === 0 ? (
-                                                            IconComp && <IconComp size={15} className="sm:w-4 sm:h-4 opacity-45" strokeWidth={2.2} />
-                                                        ) : (
-                                                            <span className="text-sm sm:text-base font-black leading-none">
-                                                                {cnt}
-                                                            </span>
-                                                        )}
                                                     </div>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* 3x3 과녁 / 탄착군 카드 (우측 카드 - 고정 높이로 전환 시 크기 변동 없음) */}
+                                        <div
+                                            onClick={() => setDirectionViewMode((m) => (m === "grid" ? "dispersion" : "grid"))}
+                                            className="relative p-3 sm:p-4 rounded-[1.5rem] sm:rounded-[2rem] bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-700/60 flex flex-col items-center justify-center min-w-0 h-[156px] sm:h-[180px] cursor-pointer"
+                                            title="클릭하여 과녁 / 탄착군 전환"
+                                        >
+                                            {directionViewMode === "grid" ? (
+                                                <div className="grid grid-cols-3 gap-1.5 sm:gap-2 shrink-0">
+                                                    {DIRECTION_MINI_CELLS.map((cell, cIdx) => {
+                                                        if (!cell.dir) {
+                                                            return (
+                                                                <div key={cIdx} className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-xs font-bold text-zinc-300 dark:text-zinc-600 bg-white/60 dark:bg-zinc-900/40 border border-zinc-100 dark:border-zinc-800">
+                                                                    ☉
+                                                                </div>
+                                                            );
+                                                        }
+                                                        const IconComp = cell.icon;
+                                                        const cnt = counts[cell.dir] || 0;
+                                                        const isTop = maxCount > 0 && cnt === maxCount;
+                                                        const ratio = maxCount > 0 ? cnt / maxCount : 0;
+                                                        return (
+                                                            <div
+                                                                key={cIdx}
+                                                                className={cn(
+                                                                    "relative w-8 h-8 sm:w-10 sm:h-10 rounded-xl border flex items-center justify-center transition-colors overflow-hidden",
+                                                                    isTop
+                                                                        ? "bg-brand-navy border-brand-navy text-white shadow-sm"
+                                                                        : ratio >= 0.5
+                                                                            ? "bg-brand-navy/20 border-brand-navy/40 text-brand-navy dark:text-blue-200"
+                                                                            : cnt > 0
+                                                                                ? "bg-brand-navy/10 border-brand-navy/20 text-brand-navy/85 dark:text-blue-300"
+                                                                                : "bg-white/80 dark:bg-zinc-900/60 border-zinc-200/60 dark:border-zinc-700/50 text-zinc-300 dark:text-zinc-600"
+                                                                )}
+                                                            >
+                                                                {cnt === 0 ? (
+                                                                    IconComp && <IconComp size={14} className="sm:w-4 sm:h-4 opacity-45" strokeWidth={2.2} />
+                                                                ) : (
+                                                                    <span className="text-sm sm:text-base font-black leading-none">
+                                                                        {cnt}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            ) : (() => {
+                                                const maxMeters = ringStepMeters * 4;
+                                                const maxPx = 54;
+                                                const centerY = 58;
+                                                const DIR_ANGLES: Record<string, number> = {
+                                                    "상": -Math.PI / 2,
+                                                    "우상": -Math.PI / 4,
+                                                    "우": 0,
+                                                    "우하": Math.PI / 4,
+                                                    "하": Math.PI / 2,
+                                                    "좌하": (3 * Math.PI) / 4,
+                                                    "좌": Math.PI,
+                                                    "좌상": (-3 * Math.PI) / 4,
+                                                };
+                                                return (
+                                                    <>
+                                                        <svg viewBox="0 0 128 128" className="w-[110px] h-[110px] sm:w-[130px] sm:h-[130px] -mt-2 overflow-visible">
+                                                            {/* 희미한 회색 동심원 4개 */}
+                                                            <circle cx="64" cy={centerY} r={maxPx} fill="none" stroke="currentColor" strokeWidth="1" className="text-zinc-200 dark:text-zinc-700" />
+                                                            <circle cx="64" cy={centerY} r={(maxPx * 3) / 4} fill="none" stroke="currentColor" strokeWidth="1" className="text-zinc-200 dark:text-zinc-700" />
+                                                            <circle cx="64" cy={centerY} r={maxPx / 2} fill="none" stroke="currentColor" strokeWidth="1" className="text-zinc-200 dark:text-zinc-700" />
+                                                            <circle cx="64" cy={centerY} r={maxPx / 4} fill="none" stroke="currentColor" strokeWidth="1" className="text-zinc-200 dark:text-zinc-700" />
+                                                            {/* 십자 기준선 */}
+                                                            <line x1="64" y1={centerY - maxPx} x2="64" y2={centerY + maxPx} stroke="currentColor" strokeWidth="0.75" strokeDasharray="2 2" className="text-zinc-200 dark:text-zinc-700" />
+                                                            <line x1={64 - maxPx} y1={centerY} x2={64 + maxPx} y2={centerY} stroke="currentColor" strokeWidth="0.75" strokeDasharray="2 2" className="text-zinc-200 dark:text-zinc-700" />
+                                                            {/* 홀인(HI) 정가운데 빨간 점 */}
+                                                            {catShots.some((s) => (s.landingLabel || "").toUpperCase().trim() === "HI") && (
+                                                                <circle
+                                                                    cx="64"
+                                                                    cy={centerY}
+                                                                    r="3.3"
+                                                                    className="fill-red-500 stroke-white dark:stroke-zinc-900"
+                                                                    strokeWidth="0.9"
+                                                                    opacity="0.95"
+                                                                />
+                                                            )}
+                                                            {/* 탄착군 빨간 점 */}
+                                                            {dirShots.map((s, sIdx) => {
+                                                                const baseAngle = s.direction ? DIR_ANGLES[s.direction] : undefined;
+                                                                if (baseAngle === undefined) return null;
+                                                                const distVal = Number(s.remainingDistance) || 0;
+                                                                const clampedRatio = Math.min(Math.max(distVal / maxMeters, 0.12), 0.96);
+                                                                // 같은 방향/거리 겹침 방지를 위한 미세 분산
+                                                                const angleJitter = (((sIdx * 7) % 5) - 2) * 0.09;
+                                                                const radiusJitter = (((sIdx * 11) % 5) - 2) * 1.4;
+                                                                const r = Math.min(Math.max(clampedRatio * maxPx + radiusJitter, 5), maxPx - 2);
+                                                                const x = 64 + Math.cos(baseAngle + angleJitter) * r;
+                                                                const y = centerY + Math.sin(baseAngle + angleJitter) * r;
+                                                                return (
+                                                                    <circle
+                                                                        key={sIdx}
+                                                                        cx={x}
+                                                                        cy={y}
+                                                                        r="3.3"
+                                                                        className="fill-red-500 stroke-white dark:stroke-zinc-900"
+                                                                        strokeWidth="0.9"
+                                                                        opacity="0.9"
+                                                                    />
+                                                                );
+                                                            })}
+                                                        </svg>
+                                                        <span className="absolute right-3.5 bottom-2.5 sm:right-4 sm:bottom-3 text-[10px] font-semibold text-zinc-400 dark:text-zinc-500">
+                                                            원 간격 {ringStepMeters}m
+                                                        </span>
+                                                    </>
                                                 );
-                                            })}
+                                            })()}
                                         </div>
                                     </div>
                                 </div>
