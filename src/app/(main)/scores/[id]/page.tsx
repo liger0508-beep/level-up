@@ -1006,18 +1006,25 @@ export default function ScoreDetailPage() {
                             const longCount = (counts["좌상"] || 0) + (counts["상"] || 0) + (counts["우상"] || 0);
                             const shortCount = (counts["좌하"] || 0) + (counts["하"] || 0) + (counts["우하"] || 0);
 
-                            const lrBias =
+                            const lrBiasText =
                                 leftCount > rightCount
                                     ? `좌측 경향 ${Math.round((leftCount / dirShots.length) * 100)}%`
                                     : rightCount > leftCount
                                         ? `우측 경향 ${Math.round((rightCount / dirShots.length) * 100)}%`
-                                        : null;
-                            const distBias =
+                                        : leftCount > 0
+                                            ? "좌우 균일 50%"
+                                            : "좌우 편향 없음";
+                            const lrHasBias = leftCount !== rightCount;
+
+                            const distBiasText =
                                 longCount > shortCount
                                     ? `길게 친 비율 ${Math.round((longCount / dirShots.length) * 100)}%`
                                     : shortCount > longCount
                                         ? `짧게 친 비율 ${Math.round((shortCount / dirShots.length) * 100)}%`
-                                        : null;
+                                        : longCount > 0
+                                            ? "거리 균일 50%"
+                                            : "거리 편향 없음";
+                            const distHasBias = longCount !== shortCount;
 
                             return (
                                 <div className="flex flex-row-reverse items-stretch justify-center gap-4 sm:gap-7 p-3 sm:p-4 rounded-2xl bg-zinc-50/80 dark:bg-zinc-800/40 border border-zinc-200/70 dark:border-zinc-700/60">
@@ -1072,19 +1079,28 @@ export default function ScoreDetailPage() {
                                             </p>
                                         ) : (
                                             <>
-                                                <p className="text-[13px] sm:text-sm font-black text-brand-navy dark:text-blue-400 whitespace-nowrap">
-                                                    {topDirs.map((d) => DIRECTION_SUMMARY_PHRASES[d] || d).join(", ")}
+                                                <p className={cn(
+                                                    "text-[13px] sm:text-sm font-black whitespace-nowrap",
+                                                    topDirs.length === 1
+                                                        ? "text-brand-navy dark:text-blue-400"
+                                                        : "text-zinc-400 dark:text-zinc-500"
+                                                )}>
+                                                    {topDirs.length === 1
+                                                        ? (DIRECTION_SUMMARY_PHRASES[topDirs[0]] || topDirs[0])
+                                                        : "방향 편향 없음"}
                                                 </p>
-                                                {lrBias && (
-                                                    <span className="w-full px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[12px] sm:text-[13px] font-bold text-zinc-700 dark:text-zinc-300 whitespace-nowrap text-center">
-                                                        {lrBias}
-                                                    </span>
-                                                )}
-                                                {distBias && (
-                                                    <span className="w-full px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[12px] sm:text-[13px] font-bold text-zinc-700 dark:text-zinc-300 whitespace-nowrap text-center">
-                                                        {distBias}
-                                                    </span>
-                                                )}
+                                                <span className={cn(
+                                                    "w-full px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[12px] sm:text-[13px] font-bold whitespace-nowrap text-center",
+                                                    lrHasBias ? "text-zinc-700 dark:text-zinc-300" : "text-zinc-400 dark:text-zinc-500"
+                                                )}>
+                                                    {lrBiasText}
+                                                </span>
+                                                <span className={cn(
+                                                    "w-full px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[12px] sm:text-[13px] font-bold whitespace-nowrap text-center",
+                                                    distHasBias ? "text-zinc-700 dark:text-zinc-300" : "text-zinc-400 dark:text-zinc-500"
+                                                )}>
+                                                    {distBiasText}
+                                                </span>
                                             </>
                                         )}
                                     </div>
