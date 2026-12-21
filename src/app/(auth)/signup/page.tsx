@@ -178,6 +178,7 @@ export default function SignupPage(props: { searchParams: Promise<{ [key: string
                 >
                     <option value="조이마루점">조이마루점</option>
                     <option value="구미점">구미점</option>
+                    {selectedRole === 'athlete' && <option value="미지정">미지정</option>}
                 </select>
             </div>
             {selectedRole === 'parent' && (
