@@ -190,6 +190,7 @@ export default function CampPage() {
     const [playerPhone, setPlayerPhone] = useState("");
     const [activeSignTarget, setActiveSignTarget] = useState<null | "player" | "guardian">(null);
     const [tempPadSigned, setTempPadSigned] = useState(false);
+    const [isPrivacyOpen, setIsPrivacyOpen] = useState(false);
     const [guardianName, setGuardianName] = useState("");
     const [guardianRel, setGuardianRel] = useState("");
     const [guardianPhone, setGuardianPhone] = useState("");
@@ -721,8 +722,15 @@ export default function CampPage() {
                 )}
             </main>
 
-            <footer className="max-w-lg mx-auto px-4 py-6 text-center">
+            <footer className="max-w-lg mx-auto px-4 py-6 flex items-center justify-between gap-2">
                 <p className="text-[11px] text-slate-400">© 2027 골프존 레드베터 아카데미 동계 전지훈련</p>
+                <button
+                    type="button"
+                    onClick={() => setIsPrivacyOpen(true)}
+                    className="text-[11px] font-bold text-slate-500 hover:text-slate-800 underline underline-offset-2 cursor-pointer shrink-0"
+                >
+                    개인정보 처리방침
+                </button>
             </footer>
 
             {/* 전지훈련 참가 서약서 모달 */}
@@ -1134,6 +1142,60 @@ export default function CampPage() {
                                 className="flex-[2] py-2.5 rounded-xl bg-brand-navy hover:bg-brand-navy/90 disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold text-xs sm:text-sm shadow-sm cursor-pointer"
                             >
                                 저장
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* 개인정보 처리방침 팝업 모달 */}
+            {isPrivacyOpen && (
+                <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
+                    <div className="bg-white rounded-3xl max-w-lg w-full max-h-[85vh] flex flex-col shadow-xl border border-slate-100 overflow-hidden">
+                        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/80 shrink-0">
+                            <h3 className="text-sm sm:text-base font-extrabold text-slate-900">개인정보 처리방침</h3>
+                            <button
+                                type="button"
+                                onClick={() => setIsPrivacyOpen(false)}
+                                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-xs text-slate-700 leading-relaxed">
+                            <p className="font-semibold text-slate-800">
+                                골프존 레드베터 아카데미(이하 &quot;아카데미&quot;)는 2027 동계 전지훈련 참가자 일정 조회 및 참가 서약서 전자서명 처리를 위하여 아래와 같이 개인정보를 수집·이용합니다.
+                            </p>
+                            <div className="space-y-1">
+                                <h4 className="font-extrabold text-slate-900">1. 수집 및 이용 항목</h4>
+                                <p>• 참가자 본인 확인: 성명, 연락처 뒤 4자리</p>
+                                <p>• 서약서 작성: 참가 선수 성명·비상연락처·전자서명, 법정대리인(미성년자) 성명·관계·비상연락처·전자서명</p>
+                            </div>
+                            <div className="space-y-1">
+                                <h4 className="font-extrabold text-slate-900">2. 수집 및 이용 목적</h4>
+                                <p>• 전지훈련 개인별 훈련 일정, 항공편, 객실 및 룸메이트 정보 조회</p>
+                                <p>• 전지훈련 참가 서약서 동의 여부 및 서명 현황 확인, 안전·응급상황 시 비상 연락</p>
+                            </div>
+                            <div className="space-y-1">
+                                <h4 className="font-extrabold text-slate-900">3. 보유 및 이용 기간</h4>
+                                <p>• 2027 동계 전지훈련 종료 및 정산 완료 후 목적 달성 시 지체 없이 파기합니다. (단, 관련 법령에 따라 보존이 필요한 경우 해당 기간 동안 보관)</p>
+                            </div>
+                            <div className="space-y-1">
+                                <h4 className="font-extrabold text-slate-900">4. 동의 거부 권리 및 불이익</h4>
+                                <p>• 정보 주체는 개인정보 수집·이용에 대한 동의를 거부할 권리가 있으나, 필수 항목 미동의 시 전지훈련 참가 서약서 제출이 제한될 수 있습니다.</p>
+                            </div>
+                            <div className="space-y-1">
+                                <h4 className="font-extrabold text-slate-900">5. 문의처</h4>
+                                <p>• 골프존 레드베터 아카데미 전지훈련 운영팀 및 담당 코치</p>
+                            </div>
+                        </div>
+                        <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/80 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setIsPrivacyOpen(false)}
+                                className="w-full py-2.5 rounded-xl bg-brand-navy hover:bg-brand-navy/90 text-white font-extrabold text-xs sm:text-sm cursor-pointer"
+                            >
+                                확인
                             </button>
                         </div>
                     </div>
