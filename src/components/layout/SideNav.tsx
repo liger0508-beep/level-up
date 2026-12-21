@@ -146,6 +146,8 @@ const menuItems = [
             { key: "temp-swing-skeleton", title: "스윙 테스트 (임시)", href: "/training/swing-skeleton" },
             { key: "temp-swing-test", title: "복습 카메라 (임시)", href: "/training/swing-test" },
             { key: "push-test", title: "푸시 알림 테스트", href: "/test/push", adminOnly: true },
+            { key: "camp-info", title: "동계정보", href: "/camp", adminOnly: true },
+            { key: "camp-status", title: "전지훈련 조회/서명 현황", href: "/test/camp", adminOnly: true },
         ],
     },
 ];
