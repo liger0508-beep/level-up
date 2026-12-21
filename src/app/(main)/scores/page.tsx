@@ -220,6 +220,24 @@ export default function ScoresPage() {
                 
             const { data, count, error } = await query;
             if (error || !data) return;
+
+            if (userRole === 'athlete' && data.length === 0) {
+                const { data: sampleData } = await supabase
+                    .from("scorecards")
+                    .select(`
+                        id, total_score, course_name, round_date, created_at, memo, hole_count, is_final,
+                        athlete:users!scorecards_athlete_id_fkey(id, name),
+                        coach:users!scorecards_coach_id_fkey(name),
+                        holes:scorecard_holes(score, par)
+                    `)
+                    .eq("id", "5472640a-bdbb-4f7c-9f13-d3c4950e217a")
+                    .limit(1);
+                if (sampleData && sampleData.length > 0) {
+                    setTotalScoreCount(1);
+                    setAllScores(sampleData.map(mapScorecardRow));
+                    return;
+                }
+            }
             
             setTotalScoreCount(count || 0);
             
