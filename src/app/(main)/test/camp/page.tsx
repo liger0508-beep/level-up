@@ -25,7 +25,7 @@ export default function TestCampStatusPage() {
             const res = await fetch("/api/camp", { cache: "no-store" });
             if (res.ok) {
                 const data = await res.json();
-                setList(data.participants || []);
+                setList((data.participants || []).filter((p: CampParticipantStatus) => p.role !== "코치"));
             }
         } finally {
             setLoading(false);

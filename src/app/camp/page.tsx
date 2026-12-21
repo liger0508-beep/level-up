@@ -184,11 +184,12 @@ export default function CampPage() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [pledgeStep, setPledgeStep] = useState<1 | 2>(1);
     const [agreed, setAgreed] = useState(false);
-    const [ageType, setAgeType] = useState<"성인" | "미성년자">("미성년자");
+    const [ageType, setAgeType] = useState<"" | "성인" | "미성년자">("");
+    const modalBodyRef = useRef<HTMLDivElement | null>(null);
     const [playerName, setPlayerName] = useState("");
     const [playerPhone, setPlayerPhone] = useState("");
-    const [showPlayerPad, setShowPlayerPad] = useState(false);
-    const [showGuardianPad, setShowGuardianPad] = useState(false);
+    const [activeSignTarget, setActiveSignTarget] = useState<null | "player" | "guardian">(null);
+    const [tempPadSigned, setTempPadSigned] = useState(false);
     const [guardianName, setGuardianName] = useState("");
     const [guardianRel, setGuardianRel] = useState("");
     const [guardianPhone, setGuardianPhone] = useState("");
@@ -289,8 +290,9 @@ export default function CampPage() {
         }
         setPledgeError("");
         setPledgeStep(1);
-        setShowPlayerPad(false);
-        setShowGuardianPad(false);
+        setAgeType("");
+        setActiveSignTarget(null);
+        setTempPadSigned(false);
         setPlayerSigned(false);
         setGuardianSigned(false);
         setPlayerName(selectedUser.name || "");
@@ -532,19 +534,26 @@ export default function CampPage() {
                                 </button>
                             </div>
 
-                            <div className="mt-3.5 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2">
-                                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-brand-navy/10 text-brand-navy">
-                                        <User size={14} />
-                                    </span>
-                                    <span className="text-xs sm:text-sm font-bold text-slate-600">담임코치</span>
-                                </div>
+                        </article>
+
+                        {/* 1-2. 담임코치 별도 카드 */}
+                        <article className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200/70 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5">
+                                <span className="w-7 h-7 rounded-xl bg-brand-navy/10 text-brand-navy flex items-center justify-center shrink-0">
+                                    <User size={16} />
+                                </span>
+                                <span className="text-sm sm:text-base font-extrabold text-slate-900">담임코치</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 flex-wrap justify-end">
                                 <span className="text-xs sm:text-sm font-extrabold text-slate-900 bg-slate-50 px-3 py-1 rounded-xl border border-slate-200/70">
                                     {selectedUser.coach?.trim()
-                                        ? selectedUser.coach.trim()
+                                        ? (selectedUser.coach.trim().includes("코치") ? selectedUser.coach.trim() : `${selectedUser.coach.trim()} 코치`)
                                         : selectedUser.role === "코치"
                                             ? "코칭스태프 본인"
-                                            : `${selectedUser.branch || "지점"} 담당 코치진 (추후 안내)`}
+                                            : "담당 코치진 (추후 안내)"}
+                                </span>
+                                <span className="text-xs font-bold text-brand-navy bg-brand-navy/10 px-2.5 py-1 rounded-xl">
+                                    {selectedUser.branch || "GLA"} 지점
                                 </span>
                             </div>
                         </article>
@@ -740,7 +749,7 @@ export default function CampPage() {
                         </div>
 
                         {/* 모달 본문 */}
-                        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-5 text-xs sm:text-[13px] text-slate-700 leading-relaxed">
+                        <div ref={modalBodyRef} className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 sm:py-5 space-y-5 text-xs sm:text-[13px] text-slate-700 leading-relaxed">
                             {pledgeStep === 1 ? (
                                 <>
                                     <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-3.5 text-[11px] sm:text-xs leading-relaxed">
@@ -854,63 +863,59 @@ export default function CampPage() {
                                 </>
                             ) : (
                                 <>
-                            {/* 1. 전지훈련 참가 정보 확인 */}
-                            <div className="space-y-2">
-                                <h4 className="font-extrabold text-slate-900 text-xs sm:text-sm">1. 전지훈련 참가 정보 확인</h4>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
-                                    <div>
-                                        <span className="block text-[11px] font-bold text-slate-500 mb-1">훈련 기간</span>
-                                        <input
-                                            type="text"
-                                            readOnly
-                                            value={
-                                                selectedUser.checkIn && selectedUser.checkOut
-                                                    ? `${formatDateFull(selectedUser.checkIn)} ~ ${formatDateFull(selectedUser.checkOut)}`
-                                                    : "세부 일정 추후 안내"
-                                            }
-                                            className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
-                                        />
-                                    </div>
-                                    <div>
-                                        <span className="block text-[11px] font-bold text-slate-500 mb-1">성인 / 미성년</span>
-                                        <div className="flex items-center gap-4 h-[34px] px-1">
-                                            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 cursor-pointer">
-                                                <input
-                                                    type="radio"
-                                                    name="campAgeType"
-                                                    checked={ageType === "성인"}
-                                                    onChange={() => setAgeType("성인")}
-                                                    className="w-4 h-4 text-brand-navy"
-                                                />
-                                                <span>성인</span>
-                                            </label>
-                                            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 cursor-pointer">
-                                                <input
-                                                    type="radio"
-                                                    name="campAgeType"
-                                                    checked={ageType === "미성년자"}
-                                                    onChange={() => setAgeType("미성년자")}
-                                                    className="w-4 h-4 text-brand-navy"
-                                                />
-                                                <span>미성년자</span>
-                                            </label>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* 2. 참가 선수 및 법정대리인 서명 */}
-                            <div className="space-y-3">
+                            {/* 1. 전지훈련 참가 정보 확인 & 선수 서명 (통합 박스) */}
+                            <div className="space-y-2.5">
                                 <div className="flex items-center justify-between gap-2">
-                                    <h4 className="font-extrabold text-slate-900 text-xs sm:text-sm">2. 참가 선수 및 법정대리인 서명</h4>
+                                    <h4 className="font-extrabold text-slate-900 text-xs sm:text-sm">1. 전지훈련 참가 정보 확인</h4>
                                     <span className="text-[11px] font-bold text-slate-500">{todayLabel}</span>
                                 </div>
-
-                                <div className="bg-blue-50/40 border border-blue-200/70 rounded-2xl p-3.5 space-y-2.5">
-                                    <p className="text-xs font-extrabold text-brand-navy">참가 선수 (필수)</p>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div className="bg-slate-50 p-3.5 sm:p-4 rounded-2xl border border-slate-200 space-y-3">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                         <div>
-                                            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">성명</label>
+                                            <span className="block text-[11px] font-bold text-slate-500 mb-1">훈련 기간</span>
+                                            <input
+                                                type="text"
+                                                readOnly
+                                                value={
+                                                    selectedUser.checkIn && selectedUser.checkOut
+                                                        ? `${formatDateFull(selectedUser.checkIn)} ~ ${formatDateFull(selectedUser.checkOut)}`
+                                                        : "세부 일정 추후 안내"
+                                                }
+                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800"
+                                            />
+                                        </div>
+                                        <div>
+                                            <span className="block text-[11px] font-bold text-slate-500 mb-1">
+                                                성인 / 미성년 <span className="text-red-500">* 필수 선택</span>
+                                            </span>
+                                            <div className="flex items-center gap-4 h-[34px] px-1">
+                                                <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 cursor-pointer">
+                                                    <input
+                                                        type="radio"
+                                                        name="campAgeType"
+                                                        checked={ageType === "성인"}
+                                                        onChange={() => setAgeType("성인")}
+                                                        className="w-4 h-4 text-brand-navy"
+                                                    />
+                                                    <span>성인</span>
+                                                </label>
+                                                <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 cursor-pointer">
+                                                    <input
+                                                        type="radio"
+                                                        name="campAgeType"
+                                                        checked={ageType === "미성년자"}
+                                                        onChange={() => setAgeType("미성년자")}
+                                                        className="w-4 h-4 text-brand-navy"
+                                                    />
+                                                    <span>미성년자</span>
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-200/70">
+                                        <div>
+                                            <label className="block text-[11px] font-bold text-slate-500 mb-1">성명</label>
                                             <input
                                                 type="text"
                                                 value={playerName}
@@ -920,7 +925,7 @@ export default function CampPage() {
                                             />
                                         </div>
                                         <div>
-                                            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">연락처(비상망)</label>
+                                            <label className="block text-[11px] font-bold text-slate-500 mb-1">연락처(비상망)</label>
                                             <input
                                                 type="tel"
                                                 value={playerPhone}
@@ -930,82 +935,91 @@ export default function CampPage() {
                                             />
                                         </div>
                                     </div>
-                                    {!showPlayerPad ? (
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowPlayerPad(true)}
-                                            className="w-full py-2.5 rounded-xl bg-white border border-brand-navy/30 text-brand-navy font-extrabold text-xs hover:bg-brand-navy/5 transition cursor-pointer flex items-center justify-center gap-1.5"
-                                        >
-                                            <PenTool size={14} />
-                                            <span>서명하기</span>
-                                        </button>
-                                    ) : (
-                                        <SignaturePad
-                                            label="참가 선수 서명 (손가락 또는 마우스로 서명)"
-                                            onSignedChange={setPlayerSigned}
-                                        />
-                                    )}
+
+                                    <button
+                                        type="button"
+                                        disabled={!ageType}
+                                        onClick={() => {
+                                            setTempPadSigned(false);
+                                            setActiveSignTarget("player");
+                                        }}
+                                        className={`w-full py-2.5 rounded-xl font-extrabold text-xs shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed ${
+                                            playerSigned
+                                                ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                                                : "bg-red-600 hover:bg-red-700 text-white"
+                                        }`}
+                                    >
+                                        {playerSigned ? <CheckCircle2 size={14} /> : <PenTool size={14} />}
+                                        <span>
+                                            {!ageType
+                                                ? "성인 / 미성년자를 먼저 선택해 주세요"
+                                                : playerSigned
+                                                    ? "서명 완료 (다시 서명)"
+                                                    : "서명하기"}
+                                        </span>
+                                    </button>
                                 </div>
-
-                                {ageType === "미성년자" && (
-                                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
-                                        <p className="text-xs font-extrabold text-slate-800">
-                                            법정대리인 (보호자) <span className="text-red-500">* 미성년자 필수</span>
-                                        </p>
-                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                            <div>
-                                                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">성명</label>
-                                                <input
-                                                    type="text"
-                                                    value={guardianName}
-                                                    onChange={(e) => setGuardianName(e.target.value)}
-                                                    placeholder="보호자 성명"
-                                                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">선수와의 관계</label>
-                                                <input
-                                                    type="text"
-                                                    value={guardianRel}
-                                                    onChange={(e) => setGuardianRel(e.target.value)}
-                                                    placeholder="예: 부, 모"
-                                                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">연락처(비상망)</label>
-                                                <input
-                                                    type="tel"
-                                                    value={guardianPhone}
-                                                    onChange={(e) => setGuardianPhone(e.target.value)}
-                                                    placeholder="010-0000-0000"
-                                                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
-                                                />
-                                            </div>
-                                        </div>
-                                        {!showGuardianPad ? (
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowGuardianPad(true)}
-                                                className="w-full py-2.5 rounded-xl bg-white border border-slate-300 text-slate-700 font-extrabold text-xs hover:bg-slate-100 transition cursor-pointer flex items-center justify-center gap-1.5"
-                                            >
-                                                <PenTool size={14} />
-                                                <span>서명하기</span>
-                                            </button>
-                                        ) : (
-                                            <SignaturePad
-                                                label="법정대리인 서명 (손가락 또는 마우스로 서명)"
-                                                onSignedChange={setGuardianSigned}
-                                            />
-                                        )}
-                                    </div>
-                                )}
-
-                                <p className="text-center font-extrabold text-slate-800 text-xs sm:text-sm pt-1">
-                                    골프존 레드베터 아카데미 귀중
-                                </p>
                             </div>
+
+                            {/* 미성년자 선택 시 법정대리인(보호자) */}
+                            {ageType === "미성년자" && (
+                                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
+                                    <p className="text-xs font-extrabold text-slate-800">
+                                        법정대리인 (보호자) <span className="text-red-500">* 미성년자 필수</span>
+                                    </p>
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">성명</label>
+                                            <input
+                                                type="text"
+                                                value={guardianName}
+                                                onChange={(e) => setGuardianName(e.target.value)}
+                                                placeholder="보호자 성명"
+                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">선수와의 관계</label>
+                                            <input
+                                                type="text"
+                                                value={guardianRel}
+                                                onChange={(e) => setGuardianRel(e.target.value)}
+                                                placeholder="예: 부, 모"
+                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-500 mb-0.5">연락처(비상망)</label>
+                                            <input
+                                                type="tel"
+                                                value={guardianPhone}
+                                                onChange={(e) => setGuardianPhone(e.target.value)}
+                                                placeholder="010-0000-0000"
+                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
+                                            />
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setTempPadSigned(false);
+                                            setActiveSignTarget("guardian");
+                                        }}
+                                        className={`w-full py-2.5 rounded-xl font-extrabold text-xs shadow-sm transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                                            guardianSigned
+                                                ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                                                : "bg-red-600 hover:bg-red-700 text-white"
+                                        }`}
+                                    >
+                                        {guardianSigned ? <CheckCircle2 size={14} /> : <PenTool size={14} />}
+                                        <span>{guardianSigned ? "서명 완료 (다시 서명)" : "서명하기"}</span>
+                                    </button>
+                                </div>
+                            )}
+
+                            <p className="text-center font-extrabold text-slate-800 text-xs sm:text-sm pt-1">
+                                골프존 레드베터 아카데미 귀중
+                            </p>
                                 </>
                             )}
 
@@ -1037,6 +1051,7 @@ export default function CampPage() {
                                             }
                                             setPledgeError("");
                                             setPledgeStep(2);
+                                            setTimeout(() => modalBodyRef.current?.scrollTo({ top: 0 }), 0);
                                         }}
                                         className="flex-[2] py-3 rounded-xl bg-brand-navy hover:bg-brand-navy/90 disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold text-xs sm:text-sm shadow-sm cursor-pointer"
                                     >
@@ -1060,6 +1075,7 @@ export default function CampPage() {
                                         disabled={
                                             submitting ||
                                             !agreed ||
+                                            !ageType ||
                                             !playerName.trim() ||
                                             !playerSigned ||
                                             (ageType === "미성년자" && (!guardianName.trim() || !guardianSigned))
@@ -1071,6 +1087,54 @@ export default function CampPage() {
                                     </button>
                                 </>
                             )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* 서명 전용 팝업 모달 */}
+            {activeSignTarget && (
+                <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs">
+                    <div className="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl border border-slate-100 space-y-4">
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-base font-extrabold text-slate-900">
+                                {activeSignTarget === "player" ? "참가 선수 서명" : "법정대리인 서명"}
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setActiveSignTarget(null)}
+                                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <SignaturePad
+                            key={activeSignTarget}
+                            label="손가락 또는 마우스로 아래 영역에 서명해 주세요"
+                            onSignedChange={setTempPadSigned}
+                        />
+
+                        <div className="flex items-center gap-2 pt-1">
+                            <button
+                                type="button"
+                                onClick={() => setActiveSignTarget(null)}
+                                className="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm cursor-pointer"
+                            >
+                                취소
+                            </button>
+                            <button
+                                type="button"
+                                disabled={!tempPadSigned}
+                                onClick={() => {
+                                    if (activeSignTarget === "player") setPlayerSigned(true);
+                                    if (activeSignTarget === "guardian") setGuardianSigned(true);
+                                    setActiveSignTarget(null);
+                                }}
+                                className="flex-[2] py-2.5 rounded-xl bg-brand-navy hover:bg-brand-navy/90 disabled:opacity-40 disabled:cursor-not-allowed text-white font-extrabold text-xs sm:text-sm shadow-sm cursor-pointer"
+                            >
+                                저장
+                            </button>
                         </div>
                     </div>
                 </div>
