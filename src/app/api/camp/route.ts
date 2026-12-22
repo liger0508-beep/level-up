@@ -111,13 +111,15 @@ export async function GET() {
         const idxRoom = findCol(headers, ["객실", "호실", "방번호", "room"]);
         const idxSigned = findCol(headers, ["동의서서명", "서명"]);
 
-        // Fetch camp_checkins from Supabase
+        // Fetch camp_checkins & registered users from Supabase
         const supabase = getSupabaseAdmin();
         const checkinMap = new Map<string, { viewed_at: string | null; signed_at: string | null; age_type: string | null }>();
+        const registeredNames = new Set<string>();
         if (supabase) {
-            const { data: checkins } = await supabase
-                .from("camp_checkins")
-                .select("name, phone, viewed_at, signed_at, age_type");
+            const [{ data: checkins }, { data: regUsers }] = await Promise.all([
+                supabase.from("camp_checkins").select("name, phone, viewed_at, signed_at, age_type"),
+                supabase.from("users").select("name"),
+            ]);
             if (checkins) {
                 for (const c of checkins) {
                     checkinMap.set(`${c.name}__${c.phone || ""}`, {
@@ -125,6 +127,11 @@ export async function GET() {
                         signed_at: c.signed_at,
                         age_type: c.age_type,
                     });
+                }
+            }
+            if (regUsers) {
+                for (const u of regUsers) {
+                    if (u.name) registeredNames.add(u.name.trim());
                 }
             }
         }
@@ -159,6 +166,12 @@ export async function GET() {
                 viewedAt: checkin?.viewed_at || null,
                 signedAt: checkin?.signed_at || null,
                 ageType: checkin?.age_type || null,
+                isRegistered:
+                    registeredNames.has(name) ||
+                    (name.length >= 2 &&
+                        Array.from(registeredNames).some(
+                            (regName) => regName.includes(name) || name.includes(regName)
+                        )),
             };
 
             participants.push(p);

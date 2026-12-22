@@ -425,7 +425,27 @@ export async function GET(request: Request) {
                 return NextResponse.json({ upcoming: [] });
             }
 
-            const upcoming = (schRows || []).map((s: any) => {
+            let canViewPrivate = false;
+            try {
+                const serverSupabase = await createServerClient();
+                const { data: { user: authUser } } = await serverSupabase.auth.getUser();
+                if (authUser?.id) {
+                    const { data: viewer } = await supabase
+                        .from('users')
+                        .select('role')
+                        .eq('id', authUser.id)
+                        .single();
+                    canViewPrivate = viewer?.role === 'admin' || viewer?.role === 'director';
+                }
+            } catch {
+                canViewPrivate = false;
+            }
+
+            const visibleRows = (schRows || []).filter(
+                (s: any) => canViewPrivate || !s.title?.includes('[비공개]')
+            );
+
+            const upcoming = visibleRows.map((s: any) => {
                 const titleStr = s.title || '예약';
                 let inferredType = 'lesson';
                 if (titleStr.startsWith('[분석]')) inferredType = 'analysis';

@@ -11,13 +11,14 @@ interface CampParticipantStatus {
     signed?: string;
     viewedAt?: string | null;
     signedAt?: string | null;
+    isRegistered?: boolean;
 }
 
 export default function TestCampStatusPage() {
     const [list, setList] = useState<CampParticipantStatus[]>([]);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState("");
-    const [filter, setFilter] = useState<"all" | "unviewed" | "unsigned">("all");
+    const [filter, setFilter] = useState<"all" | "unviewed" | "unsigned" | "unregistered">("all");
 
     const fetchStatus = async () => {
         setLoading(true);
@@ -43,11 +44,13 @@ export default function TestCampStatusPage() {
 
     const viewedCount = list.filter(isViewed).length;
     const signedCount = list.filter(isSigned).length;
+    const registeredCount = list.filter((p) => Boolean(p.isRegistered)).length;
 
     const filtered = list.filter((p) => {
         if (search.trim() && !p.name.includes(search.trim())) return false;
         if (filter === "unviewed" && isViewed(p)) return false;
         if (filter === "unsigned" && isSigned(p)) return false;
+        if (filter === "unregistered" && p.isRegistered) return false;
         return true;
     });
 
@@ -82,7 +85,7 @@ export default function TestCampStatusPage() {
             </div>
 
             {/* 요약 카드 */}
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-zinc-200/70 dark:border-zinc-800">
                     <p className="text-xs font-bold text-zinc-400">총 인원</p>
                     <p className="text-2xl font-black text-zinc-900 dark:text-zinc-100 mt-1">{list.length}명</p>
@@ -94,6 +97,10 @@ export default function TestCampStatusPage() {
                 <div className="bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-zinc-200/70 dark:border-zinc-800">
                     <p className="text-xs font-bold text-zinc-400">서명 완료</p>
                     <p className="text-2xl font-black text-emerald-600 mt-1">{signedCount}명</p>
+                </div>
+                <div className="bg-white dark:bg-zinc-900 rounded-2xl p-4 border border-zinc-200/70 dark:border-zinc-800">
+                    <p className="text-xs font-bold text-zinc-400">회원가입</p>
+                    <p className="text-2xl font-black text-violet-600 mt-1">{registeredCount}명</p>
                 </div>
             </div>
 
@@ -114,6 +121,7 @@ export default function TestCampStatusPage() {
                         { key: "all", label: "전체" },
                         { key: "unviewed", label: "미조회" },
                         { key: "unsigned", label: "미서명" },
+                        { key: "unregistered", label: "미가입" },
                     ].map((tab) => (
                         <button
                             key={tab.key}
@@ -133,66 +141,84 @@ export default function TestCampStatusPage() {
 
             {/* 명단 테이블 */}
             <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/70 dark:border-zinc-800 overflow-hidden">
-                <div className="grid grid-cols-[1fr_72px_72px_84px_84px] sm:grid-cols-[1fr_90px_90px_110px_110px] items-center px-4 py-3 bg-zinc-50 dark:bg-zinc-800/60 border-b border-zinc-200/70 dark:border-zinc-800 text-xs font-extrabold text-zinc-500">
-                    <div>이름</div>
-                    <div className="text-center">구분</div>
-                    <div className="text-center">뒷자리</div>
-                    <div className="text-center">조회</div>
-                    <div className="text-center">서명</div>
-                </div>
-
-                {loading ? (
-                    <div className="p-8 text-center text-sm text-zinc-400">불러오는 중...</div>
-                ) : filtered.length === 0 ? (
-                    <div className="p-8 text-center text-sm text-zinc-400">표시할 인원이 없습니다.</div>
-                ) : (
-                    <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                        {filtered.map((p, idx) => {
-                            const viewed = isViewed(p);
-                            const signed = isSigned(p);
-                            return (
-                                <div
-                                    key={`${p.name}-${p.phone}-${idx}`}
-                                    className="grid grid-cols-[1fr_72px_72px_84px_84px] sm:grid-cols-[1fr_90px_90px_110px_110px] items-center px-4 py-3 text-sm"
-                                >
-                                    <div className="font-bold text-zinc-900 dark:text-zinc-100 truncate pr-2">
-                                        {p.name}
-                                    </div>
-                                    <div className="text-center text-xs font-semibold text-zinc-500">
-                                        {p.role || "-"}
-                                    </div>
-                                    <div className="text-center text-xs font-mono text-zinc-400">
-                                        {p.phone || "-"}
-                                    </div>
-                                    <div className="flex flex-col items-center justify-center">
-                                        {viewed ? (
-                                            <>
-                                                <CheckCircle2 size={18} className="text-blue-600" />
-                                                <span className="text-[10px] text-zinc-400 mt-0.5 hidden sm:block">
-                                                    {formatTime(p.viewedAt)}
-                                                </span>
-                                            </>
-                                        ) : (
-                                            <Circle size={18} className="text-zinc-200 dark:text-zinc-700" />
-                                        )}
-                                    </div>
-                                    <div className="flex flex-col items-center justify-center">
-                                        {signed ? (
-                                            <>
-                                                <CheckCircle2 size={18} className="text-emerald-600" />
-                                                <span className="text-[10px] text-zinc-400 mt-0.5 hidden sm:block">
-                                                    {p.signedAt ? formatTime(p.signedAt) : "시트완료"}
-                                                </span>
-                                            </>
-                                        ) : (
-                                            <Circle size={18} className="text-zinc-200 dark:text-zinc-700" />
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                )}
+                <table className="w-full table-fixed border-collapse">
+                    <thead>
+                        <tr className="bg-zinc-50 dark:bg-zinc-800/60 border-b border-zinc-200/70 dark:border-zinc-800 text-[11px] sm:text-xs font-extrabold text-zinc-500">
+                            <th className="text-left px-3 sm:px-4 py-3">이름</th>
+                            <th className="text-center w-14 sm:w-24 py-3">뒷자리</th>
+                            <th className="text-center w-14 sm:w-24 py-3">조회</th>
+                            <th className="text-center w-14 sm:w-24 py-3">서명</th>
+                            <th className="text-center w-14 sm:w-24 py-3">가입</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                        {loading ? (
+                            <tr>
+                                <td colSpan={5} className="p-8 text-center text-sm text-zinc-400">
+                                    불러오는 중...
+                                </td>
+                            </tr>
+                        ) : filtered.length === 0 ? (
+                            <tr>
+                                <td colSpan={5} className="p-8 text-center text-sm text-zinc-400">
+                                    표시할 인원이 없습니다.
+                                </td>
+                            </tr>
+                        ) : (
+                            filtered.map((p, idx) => {
+                                const viewed = isViewed(p);
+                                const signed = isSigned(p);
+                                return (
+                                    <tr key={`${p.name}-${p.phone}-${idx}`} className="text-sm">
+                                        <td className="px-3 sm:px-4 py-3 font-bold text-zinc-900 dark:text-zinc-100 truncate">
+                                            {p.name}
+                                        </td>
+                                        <td className="py-3 text-center text-xs font-mono text-zinc-400">
+                                            {p.phone || "-"}
+                                        </td>
+                                        <td className="py-3">
+                                            <div className="flex flex-col items-center justify-center">
+                                                {viewed ? (
+                                                    <>
+                                                        <CheckCircle2 size={18} className="text-blue-600" />
+                                                        <span className="text-[10px] text-zinc-400 mt-0.5 hidden sm:block">
+                                                            {formatTime(p.viewedAt)}
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    <Circle size={18} className="text-zinc-200 dark:text-zinc-700" />
+                                                )}
+                                            </div>
+                                        </td>
+                                        <td className="py-3">
+                                            <div className="flex flex-col items-center justify-center">
+                                                {signed ? (
+                                                    <>
+                                                        <CheckCircle2 size={18} className="text-emerald-600" />
+                                                        <span className="text-[10px] text-zinc-400 mt-0.5 hidden sm:block">
+                                                            {p.signedAt ? formatTime(p.signedAt) : "시트완료"}
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    <Circle size={18} className="text-zinc-200 dark:text-zinc-700" />
+                                                )}
+                                            </div>
+                                        </td>
+                                        <td className="py-3">
+                                            <div className="flex items-center justify-center">
+                                                {p.isRegistered ? (
+                                                    <CheckCircle2 size={18} className="text-violet-600" />
+                                                ) : (
+                                                    <Circle size={18} className="text-zinc-200 dark:text-zinc-700" />
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })
+                        )}
+                    </tbody>
+                </table>
             </div>
         </div>
     );
