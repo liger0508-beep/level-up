@@ -275,7 +275,10 @@ export default function ScheduleManagePage() {
                 .lte("start_time", endKst)
                 .neq("status", "cancelled");
 
-            setSchedules(data || []);
+            const canViewPrivate = currentRole === "admin" || currentRole === "director";
+            setSchedules(
+                (data || []).filter((s: any) => canViewPrivate || !s.title?.includes("[비공개]"))
+            );
         } catch (e) {
             console.error("Failed to load schedules:", e);
         }
@@ -665,7 +668,10 @@ export default function ScheduleManagePage() {
                 .order("start_time", { ascending: false })
                 .limit(20);
 
-            setAthleteSchedules(data || []);
+            const canViewPrivate = currentRole === "admin" || currentRole === "director";
+            setAthleteSchedules(
+                (data || []).filter((s: any) => canViewPrivate || !s.title?.includes("[비공개]"))
+            );
         };
 
         fetchAthleteSchedules();

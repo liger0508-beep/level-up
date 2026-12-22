@@ -86,6 +86,7 @@ export function ScheduleEventDialog({
     const [titleManuallySet, setTitleManuallySet] = useState(false);
     const [eventType, setEventType] = useState<ScheduleEvent["type"]>("analysis");
     const [otherNote, setOtherNote] = useState("");
+    const [isPrivateOther, setIsPrivateOther] = useState(false);
     const [date, setDate] = useState(format(today, "yyyy-MM-dd"));
     const [startSlot, setStartSlot] = useState<string | null>(null);
     const [endSlot, setEndSlot] = useState<string | null>(null);
@@ -257,6 +258,7 @@ export function ScheduleEventDialog({
         setTitleManuallySet(false);
         setEventType("analysis");
         setOtherNote("");
+        setIsPrivateOther(false);
         setDate(format(today, "yyyy-MM-dd"));
         setStartSlot(null);
         setEndSlot(null);
@@ -373,10 +375,14 @@ export function ScheduleEventDialog({
             setTitleManuallySet(true);
             setEventType(editEvent.type);
             if (editEvent.type === "other") {
-                const match = editEvent.title?.match(/^기타 \((.*)\)$/);
-                setOtherNote(match ? match[1] : (editEvent.title === "기타" ? "" : editEvent.title || ""));
+                const isPriv = Boolean(editEvent.title?.includes("[비공개]"));
+                setIsPrivateOther(isPriv);
+                const cleanTitle = (editEvent.title || "").replace(/\s*\[비공개\]\s*/g, "").trim();
+                const match = cleanTitle.match(/^기타 \((.*)\)$/);
+                setOtherNote(match ? match[1] : (cleanTitle === "기타" ? "" : cleanTitle));
             } else {
                 setOtherNote("");
+                setIsPrivateOther(false);
             }
             setDate(format(editEvent.start, "yyyy-MM-dd"));
             const s = format(editEvent.start, "HH:mm");
@@ -406,11 +412,12 @@ export function ScheduleEventDialog({
     // Auto-title: update whenever type or participants change, unless user manually typed
     const effectiveTitle = useMemo(() => {
         if (eventType === "other") {
-            return otherNote.trim() ? `기타 (${otherNote.trim()})` : "기타";
+            const suffix = isPrivateOther ? " [비공개]" : "";
+            return otherNote.trim() ? `기타 (${otherNote.trim()})${suffix}` : `기타${suffix}`;
         }
         if (titleManuallySet && title) return title;
         return autoTitle(eventType, participants);
-    }, [eventType, otherNote, participants, title, titleManuallySet]);
+    }, [eventType, otherNote, isPrivateOther, participants, title, titleManuallySet]);
 
     const handleTitleChange = (val: string) => {
         setTitle(val);
@@ -1039,9 +1046,25 @@ export function ScheduleEventDialog({
                             )}
                             {eventType === "other" && (
                                 <div className="mt-2.5">
-                                    <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
-                                        기타 내용 <span className="text-zinc-400 font-normal">(선택)</span>
-                                    </label>
+                                    <div className="flex items-center justify-between mb-1.5">
+                                        <label className="block text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                                            기타 내용 <span className="text-zinc-400 font-normal">(선택)</span>
+                                        </label>
+                                        <button
+                                            type="button"
+                                            disabled={isAthleteEditOnly}
+                                            onClick={() => setIsPrivateOther((v) => !v)}
+                                            className={cn(
+                                                "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer",
+                                                isPrivateOther
+                                                    ? "bg-zinc-900 text-white border-zinc-900 dark:bg-zinc-100 dark:text-zinc-900"
+                                                    : "bg-white dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700 hover:border-zinc-400",
+                                                isAthleteEditOnly && "opacity-50 cursor-not-allowed"
+                                            )}
+                                        >
+                                            <span>비공개</span>
+                                        </button>
+                                    </div>
                                     <input
                                         type="text"
                                         disabled={isAthleteEditOnly}
